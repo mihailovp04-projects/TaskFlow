@@ -1,0 +1,52 @@
+﻿@implements IDisposable
+
+<input type="search" class="form-control" placeholder="@Placeholder"
+       @bind="text" @bind:event="oninput" @bind:after="OnTextChangedAsync" />
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public int DelayMs { get; set; } = 400;
+    [Parameter] public string Placeholder { get; set; } = "Search...";
+
+    private string? text;
+    private string? lastValue;
+    private CancellationTokenSource? debounceCts;
+
+    protected override void OnParametersSet()
+    {
+        // Родитель изменил значение (например, "Сбросить фильтры") - показать его в поле
+        if (Value != lastValue)
+        {
+            lastValue = Value;
+            text = Value;
+        }
+    }
+
+    private async Task OnTextChangedAsync()
+    {
+        // Каждый новый символ отменяет предыдущее ожидание
+        debounceCts?.Cancel();
+        debounceCts?.Dispose();
+        debounceCts = new CancellationTokenSource();
+        var token = debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(DelayMs, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        lastValue = text;
+        await ValueChanged.InvokeAsync(text);
+    }
+
+    public void Dispose()
+    {
+        debounceCts?.Cancel();
+        debounceCts?.Dispose();
+    }
+}

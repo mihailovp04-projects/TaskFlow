@@ -13,6 +13,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\TaskFlow.Domain\TaskFlow.Domain.csproj" />
+		<ProjectReference Include="..\TaskFlow.Shared\TaskFlow.Shared.csproj" />
 	</ItemGroup>
 
 </Project>

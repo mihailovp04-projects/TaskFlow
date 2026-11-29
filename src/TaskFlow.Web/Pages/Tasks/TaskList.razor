@@ -2,8 +2,6 @@
 @attribute [Authorize]
 @implements IDisposable
 @inject ITaskApiClient Api
-@inject ILogger<TaskList> Logger
-@inject NavigationManager Navigation
 @inject AppState AppState
 @inject ToastService Toasts
 
@@ -14,12 +12,15 @@
     <a class="btn btn-primary" href="tasks/new">New task</a>
 </div>
 
-<div class="row g-2 mb-3">
+<div class="row g-2 mb-2">
     <div class="col-md-4">
-        <StatusSelector @bind-Value="_status" @bind-Value:after="ApplyFilters" AllowAll="true" />
+        <SearchBox Value="@query.Search" ValueChanged="OnSearchChangedAsync" Placeholder="Search in title or description" />
     </div>
-    <div class="col-md-4">
-        <select class="form-select" aria-label="Priority" @bind="_priority" @bind:after="ApplyFilters">
+    <div class="col-md-2">
+        <StatusSelector @bind-Value="query.Status" @bind-Value:after="ReloadFromFirstPageAsync" AllowAll="true" />
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" aria-label="Priority" @bind="priorityText" @bind:after="OnPriorityChangedAsync">
             <option value="">All priorities</option>
             @foreach (var priority in Enum.GetValues<TaskPriority>())
             {
@@ -27,10 +28,21 @@
             }
         </select>
     </div>
-    <div class="col-md-4">
-        <input class="form-control" placeholder="Search by title" aria-label="Search"
-               @bind="_search" @bind:event="oninput"
-               @onblur="ApplyFilters" />
+    <div class="col-md-2">
+        <select class="form-select" aria-label="Project" @bind="query.ProjectId" @bind:after="ReloadFromFirstPageAsync">
+            <option value="">All projects</option>
+            @foreach (var project in projects)
+            {
+                <option value="@project.Id">@project.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" aria-label="Page size" @bind="query.PageSize" @bind:after="ReloadFromFirstPageAsync">
+            <option value="10">10 per page</option>
+            <option value="20">20 per page</option>
+            <option value="50">50 per page</option>
+        </select>
     </div>
 </div>
 
@@ -40,153 +52,294 @@
     <label class="form-check-label" for="hideCompleted">Hide completed</label>
 </div>
 
-@if (_error is not null)
+@if (isLoading && result is null)
 {
-    <div class="alert alert-danger">@_error</div>
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status"></div>
+        <p class="mt-2 text-muted">Loading tasks...</p>
+    </div>
 }
-
-@if (_tasks is null)
+else if (errorMessage is not null)
 {
-    <LoadingIndicator />
+    <div class="alert alert-danger d-flex justify-content-between align-items-center">
+        <span>@errorMessage</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="LoadAsync">Retry</button>
+    </div>
 }
-else
+else if (result is { TotalCount: 0 })
 {
-    var visible = VisibleTasks;
-
-    if (visible.Count == 0)
+    @if (HasFilters)
     {
-        <EmptyState>No tasks match the filter.</EmptyState>
+        <div class="alert alert-info">
+            No tasks match the filters.
+            <button type="button" class="btn btn-link p-0 align-baseline" @onclick="ClearFiltersAsync">Clear filters</button>
+        </div>
     }
     else
     {
-        <p class="text-muted">Shown: @visible.Count of @_tasks.Count</p>
-        <div class="task-grid">
-            @foreach (var task in visible)
-            {
-                <TaskCard @key="task.Id" Item="task" OnDelete="DeleteAsync" OnStatusChange="ChangeStatusAsync" />
-            }
+        <div class="alert alert-secondary">
+            You have no tasks yet. <a href="tasks/new">Create the first one</a>.
         </div>
     }
 }
+else if (result is not null)
+{
+    <table class="table table-hover align-middle @(isLoading ? "opacity-50" : "")">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Project</th>
+                <th>Priority</th>
+                <th>Due</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var task in VisibleTasks)
+            {
+                <tr @key="task.Id">
+                    <td><a href="tasks/@task.Id">@task.Title</a></td>
+                    <td>@ProjectName(task.ProjectId)</td>
+                    <td><PriorityBadge Priority="task.Priority" /></td>
+                    <td>@(task.DueDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                    <td>
+                        <StatusSelector Value="task.Status" Disabled="savingIds.Contains(task.Id)"
+                                        ValueChanged="(TaskItemStatus? status) => ChangeStatusAsync(task, status)" />
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="tasks/@task.Id/edit">Edit</a>
+                        <ConfirmButton ButtonClass="btn-sm btn-outline-danger" Disabled="savingIds.Contains(task.Id)"
+                                       OnConfirmed="() => DeleteAsync(task)">
+                            Delete
+                        </ConfirmButton>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="d-flex justify-content-between align-items-center">
+        <span class="text-muted small">@result.TotalCount tasks, page @result.Page of @result.TotalPages</span>
+        <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+    </div>
+}
+
+@if (statusMessage is not null)
+{
+    <div class="alert alert-warning mt-3">@statusMessage</div>
+}
 
 @code {
-    private CancellationTokenSource? _loadCts;
-    private List<TaskDto>? _tasks;
-    private TaskItemStatus? _status;
-    private string _priority = string.Empty;
-    private string _search = string.Empty;
-    private string? _error;
+    private readonly TaskQuery query = new();
+    private readonly HashSet<int> savingIds = [];
+    private PagedResult<TaskDto>? result;
+    // Строки текущей страницы; при оптимистичной смене статуса строка заменяется копией
+    private List<TaskDto> items = [];
+    private IReadOnlyList<ProjectDto> projects = [];
+    private string priorityText = string.Empty;
+    private bool isLoading;
+    private string? errorMessage;
+    private string? statusMessage;
+    private CancellationTokenSource? loadCts;
 
-    [SupplyParameterFromQuery(Name = "status")]
-    public string? StatusQuery { get; set; }
+    // Неделя 7: "Hide completed" теперь скрывает выполненные задачи на загруженной странице
+    private IEnumerable<TaskDto> VisibleTasks =>
+        AppState.HideCompleted ? items.Where(t => t.Status != TaskItemStatus.Done) : items;
 
-    [SupplyParameterFromQuery(Name = "priority")]
-    public string? PriorityQuery { get; set; }
-
-    [SupplyParameterFromQuery(Name = "search")]
-    public string? SearchQuery { get; set; }
-
-    private List<TaskDto> VisibleTasks
-    {
-        get
-        {
-            if (_tasks is null)
-            {
-                return [];
-            }
-
-            IEnumerable<TaskDto> visible = _tasks;
-
-            if (AppState.HideCompleted)
-            {
-                visible = visible.Where(t => t.Status != TaskItemStatus.Done);
-            }
-
-            if (!string.IsNullOrWhiteSpace(_search))
-            {
-                var term = _search.Trim();
-                visible = visible.Where(t => t.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
-            }
-
-            return visible.ToList();
-        }
-    }
+    private bool HasFilters =>
+        query.Status is not null
+        || query.Priority is not null
+        || query.ProjectId is not null
+        || !string.IsNullOrWhiteSpace(query.Search);
 
     protected override async Task OnInitializedAsync()
     {
         AppState.OnChange += HandleStateChanged;
-        await UpdateOpenCountAsync();
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        _status = Enum.TryParse<TaskItemStatus>(StatusQuery, out var status) ? status : null;
-        _priority = Enum.TryParse<TaskPriority>(PriorityQuery, out var priority) ? priority.ToString() : string.Empty;
-        _search = SearchQuery ?? string.Empty;
-
+        await LoadProjectsAsync();
         await LoadAsync();
     }
 
+    private async Task LoadProjectsAsync()
+    {
+        try
+        {
+            projects = await Api.GetProjectsAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            // Без списка проектов страница работает, просто фильтр по проекту пуст
+            projects = [];
+        }
+    }
+
+    private string ProjectName(int? projectId) =>
+        projects.FirstOrDefault(p => p.Id == projectId)?.Name ?? "-";
+
     private async Task LoadAsync()
     {
-        _loadCts?.Cancel();
-        _loadCts?.Dispose();
-        _loadCts = new CancellationTokenSource();
-        var token = _loadCts.Token;
+        // Отменяем предыдущую загрузку, чтобы старый ответ не перезаписал новый
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = new CancellationTokenSource();
+        var ct = loadCts.Token;
 
-        _tasks = null;
-        _error = null;
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var page = await Api.GetTasksAsync(query, ct);
+
+            // После удаления последней задачи на последней странице переходим на предыдущую
+            if (page.Items.Count == 0 && page.Page > 1 && page.TotalCount > 0)
+            {
+                query.Page = page.TotalPages;
+                await LoadAsync();
+                return;
+            }
+
+            result = page;
+            items = page.Items.ToList();
+            await UpdateOpenCountAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Запрос заменён более новым: ничего не делаем
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            // AuthHeaderHandler уже выполнил выход и перенаправил на страницу входа
+        }
+        catch (ApiException ex)
+        {
+            errorMessage = $"Could not load tasks: {ex.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "The API is not reachable. Check that TaskFlow.Api is running on http://localhost:5080.";
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+                isLoading = false;
+        }
+    }
+
+    // Неделя 7: счётчик открытых задач в меню. TotalCount без загрузки самих задач: PageSize = 1
+    private async Task UpdateOpenCountAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var todo = await Api.GetTasksAsync(new TaskQuery { Status = TaskItemStatus.Todo, PageSize = 1 }, ct);
+            var inProgress = await Api.GetTasksAsync(new TaskQuery { Status = TaskItemStatus.InProgress, PageSize = 1 }, ct);
+            AppState.SetOpenTaskCount(todo.TotalCount + inProgress.TotalCount);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // Счётчик в меню не критичен: при ошибке остаётся прежнее значение
+        }
+    }
+
+    private Task ReloadFromFirstPageAsync()
+    {
+        query.Page = 1;
+        return LoadAsync();
+    }
+
+    private Task OnSearchChangedAsync(string? search)
+    {
+        query.Search = search;
+        return ReloadFromFirstPageAsync();
+    }
+
+    private Task OnPriorityChangedAsync()
+    {
+        query.Priority = Enum.TryParse<TaskPriority>(priorityText, out var parsed) ? parsed : null;
+        return ReloadFromFirstPageAsync();
+    }
+
+    private Task GoToPageAsync(int page)
+    {
+        query.Page = page;
+        return LoadAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        query.Status = null;
+        query.Priority = null;
+        query.ProjectId = null;
+        query.Search = null;
+        priorityText = string.Empty;
+        return ReloadFromFirstPageAsync();
+    }
+
+    // Оптимистичное обновление: сначала UI, потом сервер, при ошибке откат
+    private async Task ChangeStatusAsync(TaskDto task, TaskItemStatus? newStatus)
+    {
+        if (newStatus is not { } status || status == task.Status)
+            return;
+
+        // TaskDto - record с init-свойствами: показываем копию с новым статусом
+        ReplaceItem(task with { Status = status });
+        savingIds.Add(task.Id);
+        statusMessage = null;
 
         try
         {
-            TaskPriority? priority = Enum.TryParse<TaskPriority>(_priority, out var parsed) ? parsed : null;
-            var result = await Api.GetTasksAsync(_status, priority, ct: token);
-            _tasks = result.ToList();
+            var found = await Api.ChangeStatusAsync(task.Id, status);
+            if (!found)
+            {
+                // Задачу удалили (например, в другой вкладке): перечитываем страницу
+                await LoadAsync();
+                return;
+            }
 
-            Logger.LogInformation("Loaded {Count} tasks (status={Status}, priority={Priority})", _tasks.Count, _status, priority);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private void ApplyFilters()
-    {
-        var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
-        {
-            ["status"] = _status?.ToString(),
-            ["priority"] = string.IsNullOrEmpty(_priority) ? null : _priority,
-            ["search"] = string.IsNullOrWhiteSpace(_search) ? null : _search.Trim()
-        });
-        Navigation.NavigateTo(uri);
-    }
-
-    private async Task DeleteAsync(int id)
-    {
-        var title = _tasks?.FirstOrDefault(t => t.Id == id)?.Title;
-        var deleted = await Api.DeleteTaskAsync(id);
-        if (deleted)
-        {
-            _tasks?.RemoveAll(t => t.Id == id);
             await UpdateOpenCountAsync();
-            await Toasts.ShowAsync($"Task \"{title}\" deleted.", ToastKind.Success);
         }
-        else
+        catch (ApiException ex) when (ex.StatusCode == 409)
         {
-            _error = $"Task #{id} was not found.";
+            ReplaceItem(task);
+            statusMessage = $"\"{task.Title}\": {ex.Problem.Detail ?? ex.Message}";
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            ReplaceItem(task);
+            statusMessage = $"Status of \"{task.Title}\" was not saved: {ex.Message}";
+        }
+        finally
+        {
+            savingIds.Remove(task.Id);
         }
     }
 
-    private async Task ChangeStatusAsync(StatusChangeRequest request)
+    private void ReplaceItem(TaskDto task)
     {
-        await Api.ApplyStatusChangeAsync(_tasks, request);
-        await UpdateOpenCountAsync();
+        var index = items.FindIndex(t => t.Id == task.Id);
+        if (index >= 0)
+            items[index] = task;
     }
 
-    private async Task UpdateOpenCountAsync()
+    // Пессимистичное обновление: подтверждение уже дал ConfirmButton, ждём ответ сервера и перечитываем страницу
+    private async Task DeleteAsync(TaskDto task)
     {
-        var all = await Api.GetTasksAsync();
-        AppState.SetOpenTaskCount(all.Count(t => t.Status != TaskItemStatus.Done));
+        savingIds.Add(task.Id);
+        statusMessage = null;
+        try
+        {
+            // false = задачу уже удалили в другой вкладке; список всё равно обновляем
+            await Api.DeleteTaskAsync(task.Id);
+            await LoadAsync();
+            await Toasts.ShowAsync($"Task \"{task.Title}\" deleted.", ToastKind.Success);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            statusMessage = $"\"{task.Title}\" was not deleted: {ex.Message}";
+        }
+        finally
+        {
+            savingIds.Remove(task.Id);
+        }
     }
 
     private async Task OnHideCompletedChanged(ChangeEventArgs e)
@@ -196,10 +349,10 @@ else
 
     private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
 
-public void Dispose()
-{
-    AppState.OnChange -= HandleStateChanged;
-    _loadCts?.Cancel();
-    _loadCts?.Dispose();
-}
+    public void Dispose()
+    {
+        AppState.OnChange -= HandleStateChanged;
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+    }
 }

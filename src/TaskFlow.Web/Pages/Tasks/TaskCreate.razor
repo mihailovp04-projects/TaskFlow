@@ -14,10 +14,21 @@
 }
 else
 {
-    <TaskForm Model="_model" Projects="_projects" OnSubmit="CreateAsync" SubmitText="Create" CancelHref="tasks" />
+        <TaskForm Model="_model" Projects="_projects" OnSubmit="CreateAsync" SubmitText="Create" CancelHref="tasks"
+              ServerErrors="_serverErrors" />
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger mt-3">@_error</div>
+    }
+
 }
 
 @code {
+
+    private IReadOnlyDictionary<string, string[]>? _serverErrors;
+    private string? _error;
+
     [SupplyParameterFromQuery]
     public int? ProjectId { get; set; }
 
@@ -32,15 +43,24 @@ else
 
     private async Task CreateAsync(TaskFormModel model)
     {
+        _error = null;
         try
         {
             var created = await Api.CreateTaskAsync(model.ToCreateRequest());
-            await Toasts.ShowAsync($"Task \"{created.Title}\" created.", ToastKind.Success);
             Navigation.NavigateTo($"tasks/{created.Id}");
         }
-        catch (Exception ex)
+        catch (ApiException ex) when (ex.StatusCode == 400 && ex.Problem.Errors.Count > 0)
         {
-            await Toasts.ShowAsync($"Could not create the task: {ex.Message}", ToastKind.Error);
+            // Новый словарь при каждой ошибке: форма покажет его под полями
+            _serverErrors = ex.Problem.Errors;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            // AuthHeaderHandler уже выполнил выход и перенаправил на страницу входа
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = $"The task was not saved: {ex.Message}";
         }
     }
 }

@@ -6,12 +6,9 @@ namespace TaskFlow.Web.Services;
 // Всё, что клиенту нужно от TaskFlow.Api. Неделя 6: FakeTaskApiClient, неделя 8: HttpTaskApiClient.
 public interface ITaskApiClient
 {
-    Task<IReadOnlyList<TaskDto>> GetTasksAsync(
-        TaskItemStatus? status = null,
-        TaskPriority? priority = null,
-        int? projectId = null,
-        string? search = null,
-        CancellationToken ct = default);
+    // Неделя 8: фильтры и номер страницы в одном объекте, ответ - страница и общее количество
+    Task<PagedResult<TaskDto>> GetTasksAsync(TaskQuery query, CancellationToken ct = default);
+
 
     // null, если задачи нет (у API это 404)
     Task<TaskDto?> GetTaskAsync(int id, CancellationToken ct = default);

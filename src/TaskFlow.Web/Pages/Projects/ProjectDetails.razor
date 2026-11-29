@@ -62,8 +62,8 @@ else
             return;
         }
 
-        var tasks = await Api.GetTasksAsync(projectId: Id);
-        _tasks = tasks.ToList();
+        var page = await Api.GetTasksAsync(new TaskQuery { ProjectId = Id, PageSize = TaskQuery.MaxPageSize });
+_tasks = page.Items.ToList();
     }
     private Task ChangeStatusAsync(StatusChangeRequest request) =>
     Api.ApplyStatusChangeAsync(_tasks, request);

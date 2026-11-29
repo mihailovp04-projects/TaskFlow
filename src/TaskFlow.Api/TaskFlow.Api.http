@@ -1,351 +1,66 @@
-@baseUrl = http://localhost:5080
+@api = http://localhost:5080
 
-### 1. Список задач
-GET {{baseUrl}}/api/tasks
-Accept: application/json
-
-### 2. Создать проект
-# @name createProject
-POST {{baseUrl}}/api/projects
+### 1. Вход Алисы: выполните первым
+# @name login
+POST {{api}}/api/auth/login
 Content-Type: application/json
 
-{
-  "name": "Week 3 project",
-  "description": "Учебный проект курса"
-}
+{ "email": "alice@taskflow.local", "password": "Passw0rd!" }
 
-### 3. Проект с тем же именем: ожидаем 409
-POST {{baseUrl}}/api/projects
+### 2. Страница 2 по 10 задач -> 200
+GET {{api}}/api/tasks?page=2&pageSize=10
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 3. Слишком большой размер страницы -> 400, errors.PageSize
+GET {{api}}/api/tasks?pageSize=500
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 4. Без токена -> 401
+GET {{api}}/api/tasks
+
+### 5. Несуществующая задача -> 404 ProblemDetails
+GET {{api}}/api/tasks/999999
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 6. Пустой заголовок -> 400, errors.Title
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "name": "week 3 project"
-}
+{ "title": "", "priority": "High" }
 
-### 4. Создать задачу в проекте: ожидаем 201 и Location
-# @name createTask
-POST {{baseUrl}}/api/tasks
+### 7. Срок в прошлом -> 400, errors.DueDate
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "title": "Write the API",
-  "description": "Week 3 lab",
-  "priority": "High",
-  "dueDate": "2026-11-01T18:00:00Z",
-  "projectId": {{createProject.response.body.$.id}}
-}
+{ "title": "Past due task", "priority": "High", "dueDate": "2020-01-01" }
 
-### 5. Прочитать созданную задачу по заголовку Location
-GET {{createTask.response.headers.Location}}
-
-### 6. Невалидная задача: ожидаем 400
-POST {{baseUrl}}/api/tasks
+### 8. Несуществующий проект -> 400, errors.ProjectId
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "title": ""
-}
+{ "title": "Task in missing project", "priority": "Low", "projectId": 999999 }
 
-### 7. Неизвестный приоритет: ожидаем 400
-POST {{baseUrl}}/api/tasks
+### 9. Корректная задача -> 201 Created + Location
+# @name created
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "title": "Bad priority",
-  "priority": "Urgent"
-}
+{ "title": "Prepare week 8 demo", "priority": "High" }
 
-### 8. Фильтрация по статусу, приоритету и тексту
-GET {{baseUrl}}/api/tasks?status=Todo&priority=High&search=api
-
-### 9. Обновить задачу целиком: ожидаем 204
-PUT {{baseUrl}}/api/tasks/{{createTask.response.body.$.id}}
+### 10. Перевод в Done -> 204
+PATCH {{api}}/api/tasks/{{created.response.body.$.id}}/status
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "title": "Write the API (updated)",
-  "description": "Week 3 lab",
-  "priority": "Critical",
-  "dueDate": "2026-11-02T18:00:00Z",
-  "projectId": {{createProject.response.body.$.id}}
-}
+{ "status": "Done" }
 
-### 10. Начать работу: ожидаем 204
-PATCH {{baseUrl}}/api/tasks/{{createTask.response.body.$.id}}/status
+### 11. Done -> InProgress запрещён доменом -> 409 Conflict
+PATCH {{api}}/api/tasks/{{created.response.body.$.id}}/status
+Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
-{
-  "status": "InProgress"
-}
-
-### 11. Повторно начать: ожидаем 409
-PATCH {{baseUrl}}/api/tasks/{{createTask.response.body.$.id}}/status
-Content-Type: application/json
-
-{
-  "status": "InProgress"
-}
-
-### 12. Завершить: ожидаем 204
-PATCH {{baseUrl}}/api/tasks/{{createTask.response.body.$.id}}/status
-Content-Type: application/json
-
-{
-  "status": "Done"
-}
-
-### 13. Задачи проекта
-GET {{baseUrl}}/api/projects/{{createProject.response.body.$.id}}/tasks
-
-### 14. Несуществующая задача: ожидаем 404
-GET {{baseUrl}}/api/tasks/999999
-
-### 15. Удалить задачу: ожидаем 204
-DELETE {{baseUrl}}/api/tasks/{{createTask.response.body.$.id}}
-
-### 16. Время жизни сервисов
-GET {{baseUrl}}/api/diagnostics/lifetimes
-
-### 17. Необработанное исключение: ожидаем 500 и ProblemDetails
-GET {{baseUrl}}/api/diagnostics/boom
-
-### 18. Задача с несуществующим проектом: ожидаем 400
-POST {{baseUrl}}/api/tasks
-Content-Type: application/json
-
-{
-  "title": "Unknown project",
-  "projectId": 999999
-}
-
-### 19. Второй проект
-# @name createProject2
-POST {{baseUrl}}/api/projects
-Content-Type: application/json
-
-{
-  "name": "Second project"
-}
-
-### 20. Переименовать проект в то же имя другим регистром: ожидаем 204
-PUT {{baseUrl}}/api/projects/{{createProject.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "name": "WEEK 3 PROJECT",
-  "description": "Учебный проект курса"
-}
-
-### 21. Переименовать в имя другого проекта: ожидаем 409
-PUT {{baseUrl}}/api/projects/{{createProject.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "name": "second project"
-}
-
-### 22. Изменить несуществующий проект: ожидаем 404
-PUT {{baseUrl}}/api/projects/999999
-Content-Type: application/json
-
-{
-  "name": "Nobody"
-}
-
-### 23. Пустое имя проекта: ожидаем 400
-PUT {{baseUrl}}/api/projects/{{createProject.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "name": ""
-}
-
-### 24. Задача во втором проекте
-POST {{baseUrl}}/api/tasks
-Content-Type: application/json
-
-{
-  "title": "Blocker",
-  "projectId": {{createProject2.response.body.$.id}}
-}
-
-### 25. Удалить проект с задачами: ожидаем 409
-DELETE {{baseUrl}}/api/projects/{{createProject2.response.body.$.id}}
-
-### 26. Пустой проект для удаления
-# @name createProject3
-POST {{baseUrl}}/api/projects
-Content-Type: application/json
-
-{
-  "name": "To delete"
-}
-
-### 27. Удалить пустой проект: ожидаем 204
-DELETE {{baseUrl}}/api/projects/{{createProject3.response.body.$.id}}
-
-### 28. Удалить несуществующий проект: ожидаем 404
-DELETE {{baseUrl}}/api/projects/999999
-
-### 29. Список меток (по имени): ожидаем 200
-GET {{baseUrl}}/api/tags
-
-### 30. Создать метку: ожидаем 201 и Location
-# @name createTag
-POST {{baseUrl}}/api/tags
-Content-Type: application/json
-
-{
-  "name": "release"
-}
-
-### 31. Прочитать метку по Location: ожидаем 200
-GET {{createTag.response.headers.Location}}
-
-### 32. Дубликат метки другим регистром: ожидаем 409
-POST {{baseUrl}}/api/tags
-Content-Type: application/json
-
-{
-  "name": "URGENT"
-}
-
-### 33. Пустое имя метки: ожидаем 400
-POST {{baseUrl}}/api/tags
-Content-Type: application/json
-
-{
-  "name": ""
-}
-
-### 34. Имя метки длиннее 50 символов: ожидаем 400
-POST {{baseUrl}}/api/tags
-Content-Type: application/json
-
-{
-  "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-}
-
-### 35. Несуществующая метка: ожидаем 404
-GET {{baseUrl}}/api/tags/999999
-
-### 36. ArgumentException: ожидаем 400 "Invalid argument"
-GET {{baseUrl}}/api/diagnostics/boom?kind=argument
-
-### 37. Свой X-Correlation-Id: ожидаем тот же заголовок в ответе
-GET {{baseUrl}}/api/tasks
-X-Correlation-Id: demo-123
-
-@host = http://localhost:5080
-
-### Список проектов
-GET {{host}}/api/projects
-
-### Один проект
-GET {{host}}/api/projects/2
-
-### Задачи проекта
-GET {{host}}/api/projects/2/tasks
-
-### Создать проект
-POST {{host}}/api/projects
-Content-Type: application/json
-
-{
-  "name": "Week 5 demo",
-  "description": "Created through EF Core",
-  "color": "#1E88E5"
-}
-
-### Дубликат имени: ожидается 409
-POST {{host}}/api/projects
-Content-Type: application/json
-
-{
-  "name": "Week 5 demo"
-}
-
-### Неверный цвет: ожидается 400
-POST {{host}}/api/projects
-Content-Type: application/json
-
-{
-  "name": "Bad color",
-  "color": "blue"
-}
-
-### Несуществующий проект: ожидается 404
-GET {{host}}/api/projects/999/tasks
-
-### 38. Фильтр в SQL: ожидаем 200
-GET {{baseUrl}}/api/tasks?status=Todo&priority=High&search=fix
-
-### 39. Метки с количеством задач: ожидаем 200
-GET {{baseUrl}}/api/tags
-
-### 40. Назначить метки задаче 3: ожидаем 204
-PUT {{baseUrl}}/api/tasks/3/tags
-Content-Type: application/json
-
-{
-  "tagIds": [1, 2]
-}
-
-### 41. Несуществующие метки: ожидаем 400
-PUT {{baseUrl}}/api/tasks/3/tags
-Content-Type: application/json
-
-{
-  "tagIds": [1, 998, 999]
-}
-
-### 42. Метки несуществующей задачи: ожидаем 404
-PUT {{baseUrl}}/api/tasks/999999/tags
-Content-Type: application/json
-
-{
-  "tagIds": [1]
-}
-
-### 43. Статистика: ожидаем 200
-GET {{baseUrl}}/api/tasks/stats
-
-### 44. Создание задачи с несуществующим проектом: ожидаем 400
-POST {{baseUrl}}/api/tasks
-Content-Type: application/json
-
-{
-  "title": "Bad project",
-  "priority": "High",
-  "projectId": 999
-}
-
-### 45. Изменение задачи с несуществующим проектом: ожидаем 400
-PUT {{baseUrl}}/api/tasks/1
-Content-Type: application/json
-
-{
-  "title": "Set up EF Core",
-  "priority": "High",
-  "projectId": 999
-}
-
-### 46. Цвет проекта через PUT: ожидаем 204
-PUT {{baseUrl}}/api/projects/2
-Content-Type: application/json
-
-{
-  "name": "TaskFlow",
-  "description": "Course project",
-  "color": "#43A047"
-}
-
-### 47. Неверный цвет в PUT: ожидаем 400
-PUT {{baseUrl}}/api/projects/2
-Content-Type: application/json
-
-{
-  "name": "TaskFlow",
-  "color": "green"
-}
-
+{ "status": "InProgress" }

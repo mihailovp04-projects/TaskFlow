@@ -1,0 +1,47 @@
+﻿@if (TotalPages > 1)
+{
+    <nav aria-label="Pages">
+        <ul class="pagination mb-0">
+            <li class="page-item @(Page <= 1 ? "disabled" : "")">
+                <button type="button" class="page-link" disabled="@(Page <= 1)" @onclick="() => GoToAsync(Page - 1)">
+                    Previous
+                </button>
+            </li>
+
+            @foreach (var number in VisiblePages())
+            {
+                <li class="page-item @(number == Page ? "active" : "")">
+                    <button type="button" class="page-link" @onclick="() => GoToAsync(number)">@number</button>
+                </li>
+            }
+
+            <li class="page-item @(Page >= TotalPages ? "disabled" : "")">
+                <button type="button" class="page-link" disabled="@(Page >= TotalPages)" @onclick="() => GoToAsync(Page + 1)">
+                    Next
+                </button>
+            </li>
+        </ul>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter, EditorRequired] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+
+    // Не более пяти номеров вокруг текущей страницы
+    private IEnumerable<int> VisiblePages()
+    {
+        var start = Math.Max(1, Page - 2);
+        var end = Math.Min(TotalPages, Page + 2);
+        for (var number = start; number <= end; number++)
+            yield return number;
+    }
+
+    private async Task GoToAsync(int page)
+    {
+        if (page < 1 || page > TotalPages || page == Page)
+            return;
+        await PageChanged.InvokeAsync(page);
+    }
+}

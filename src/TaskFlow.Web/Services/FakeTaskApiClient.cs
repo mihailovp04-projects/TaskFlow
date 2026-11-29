@@ -18,45 +18,44 @@ public sealed class FakeTaskApiClient : ITaskApiClient
         Seed();
     }
 
-    public async Task<IReadOnlyList<TaskDto>> GetTasksAsync(
-        TaskItemStatus? status = null,
-        TaskPriority? priority = null,
-        int? projectId = null,
-        string? search = null,
-        CancellationToken ct = default)
+    public async Task<PagedResult<TaskDto>> GetTasksAsync(TaskQuery query, CancellationToken ct = default)
     {
         await Task.Delay(Latency, ct);
 
-        IEnumerable<TaskDto> query = _tasks;
+        // Та же логика, что в UserTaskService на сервере, только в памяти
+        IEnumerable<TaskDto> filtered = _tasks;
 
-        if (status is not null)
+        if (query.Status is { } status)
+            filtered = filtered.Where(t => t.Status == status);
+        if (query.Priority is { } priority)
+            filtered = filtered.Where(t => t.Priority == priority);
+        if (query.ProjectId is { } projectId)
+            filtered = filtered.Where(t => t.ProjectId == projectId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            query = query.Where(t => t.Status == status);
+            var term = query.Search.Trim();
+            filtered = filtered.Where(t => t.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (t.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
-        if (priority is not null)
-        {
-            query = query.Where(t => t.Priority == priority);
-        }
-
-        if (projectId is not null)
-        {
-            query = query.Where(t => t.ProjectId == projectId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = search.Trim();
-            query = query.Where(t => t.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // сначала незавершённые, внутри статуса - более важные
-        return query
+        var ordered = filtered
             .OrderBy(t => t.Status)
-            .ThenByDescending(t => t.Priority)
-            .ThenBy(t => t.Id)
+            .ThenByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id)
             .ToList();
+
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, TaskQuery.MaxPageSize);
+
+        return new PagedResult<TaskDto>
+        {
+            Items = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = ordered.Count
+        };
     }
+
 
     public async Task<TaskDto?> GetTaskAsync(int id, CancellationToken ct = default)
     {

@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using TaskFlow.Infrastructure.Data;
 using TaskFlow.Infrastructure.Repositories;
 using TaskFlow.Infrastructure.Identity;
+using TaskFlow.Infrastructure.Tasks;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,13 +31,21 @@ builder.Services.AddIdentityApiEndpoints<AppUser>(options =>
 })
     .AddEntityFrameworkStores<TaskFlowDbContext>();
 
+// Неделя 8: CORS, источники из конфигурации Cors:AllowedOrigins
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("WebClient", policy => policy
-        .WithOrigins("http://localhost:5090")
+        .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
-        .AllowAnyMethod());
+        .AllowAnyMethod()
+        .WithExposedHeaders("Location")
+        .SetPreflightMaxAge(TimeSpan.FromMinutes(10)));
 });
+
 
 builder.Services
     .AddControllers()
@@ -62,6 +72,10 @@ builder.Services.AddScoped<ITaskRepository, EfTaskRepository>();
 builder.Services.AddScoped<IProjectRepository, EfProjectRepository>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
+
+// Неделя 8: операции с задачами текущего пользователя
+builder.Services.AddScoped<IUserTaskService, UserTaskService>();
+
 
 builder.Services.AddTransient<TransientOperation>();
 builder.Services.AddScoped<ScopedOperation>();

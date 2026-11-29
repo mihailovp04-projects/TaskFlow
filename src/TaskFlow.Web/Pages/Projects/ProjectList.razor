@@ -82,7 +82,10 @@ else
     private async Task LoadAsync()
     {
         var projects = await Api.GetProjectsAsync();
-        _tasks = await Api.GetTasksAsync();
+                // Неделя 8: задачи приходят страницами; для счётчиков берём одну страницу максимального размера
+        var page = await Api.GetTasksAsync(new TaskQuery { PageSize = TaskQuery.MaxPageSize });
+        _tasks = page.Items;
+
         _projects = projects.ToList();
     }
 

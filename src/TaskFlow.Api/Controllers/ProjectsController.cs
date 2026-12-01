@@ -1,9 +1,11 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Mappings;
 using TaskFlow.Domain.Abstractions;
+using TaskFlow.Infrastructure.Tasks;
 using TaskFlow.Shared.Dtos;
-using Microsoft.AspNetCore.Authorization;
-
 
 namespace TaskFlow.Api.Controllers;
 
@@ -12,7 +14,7 @@ namespace TaskFlow.Api.Controllers;
 [Authorize]
 public sealed class ProjectsController(
     IProjectService projectService,
-    ITaskService taskService,
+    IUserTaskService tasks,
     TimeProvider timeProvider,
     ILogger<ProjectsController> logger) : ControllerBase
 {
@@ -53,26 +55,35 @@ public sealed class ProjectsController(
         }
         catch (InvalidOperationException ex)
         {
-            return Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Project name already exists",
-                detail: ex.Message);
+            return ProjectConflict(ex.Message);
+        }
+        catch (DbUpdateException)
+        {
+            return ProjectConflict($"A project named '{request.Name}' already exists.");
         }
     }
 
     [HttpGet("{id:int}/tasks")]
-    [ProducesResponseType<IReadOnlyList<TaskDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResult<TaskDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<IReadOnlyList<TaskDto>>> GetTasks(int id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<TaskDto>>> GetTasks(
+        int id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
     {
-        var project = await projectService.GetByIdAsync(id, cancellationToken);
-        if (project is null)
-            return NotFound();
+        if (!await tasks.ProjectExistsAsync(id, cancellationToken))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Project not found",
+                detail: $"Project {id} does not exist.");
+        }
 
-        var tasks = await taskService.GetAllAsync(new TaskFilter(ProjectId: id), cancellationToken);
+        var query = new TaskQuery { ProjectId = id, Page = page, PageSize = pageSize };
+        var result = await tasks.GetPageAsync(User.GetUserId(), query, cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var result = tasks.Select(t => t.ToDto(now)).ToList();
-        return Ok(result);
+        return result.Map(t => t.ToDto(now));
     }
 
     [HttpPut("{id:int}")]
@@ -81,10 +92,9 @@ public sealed class ProjectsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(
-    int id,
-       
-    [FromBody] UpdateProjectRequest request,
-    CancellationToken cancellationToken)
+        int id,
+        [FromBody] UpdateProjectRequest request,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -97,12 +107,14 @@ public sealed class ProjectsController(
         }
         catch (InvalidOperationException ex)
         {
-            return Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Project name already exists",
-                detail: ex.Message);
+            return ProjectConflict(ex.Message);
+        }
+        catch (DbUpdateException)
+        {
+            return ProjectConflict($"A project named '{request.Name}' already exists.");
         }
     }
+
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -126,4 +138,10 @@ public sealed class ProjectsController(
                 detail: ex.Message);
         }
     }
+
+    private ObjectResult ProjectConflict(string detail) =>
+        Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Project already exists",
+            detail: detail);
 }

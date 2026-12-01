@@ -1,13 +1,18 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TaskFlow.Api.Extensions;
 using TaskFlow.Domain.Abstractions;
+using TaskFlow.Infrastructure.Tasks;
 using TaskFlow.Shared.Dtos;
 
 namespace TaskFlow.Api.Controllers;
 
 [ApiController]
 [Route("api/tasks/{id:int}/tags")]
+[Authorize]
 public sealed class TaskTagsController(
     ITaskTagService taskTagService,
+    IUserTaskService tasks,
     ILogger<TaskTagsController> logger) : ControllerBase
 {
     [HttpPut]
@@ -19,6 +24,14 @@ public sealed class TaskTagsController(
         [FromBody] SetTaskTagsRequest request,
         CancellationToken cancellationToken)
     {
+        if (await tasks.GetByIdAsync(User.GetUserId(), id, cancellationToken) is null)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Task not found",
+                detail: $"Task {id} does not exist.");
+        }
+
         var result = await taskTagService.SetTagsAsync(id, request.TagIds, cancellationToken);
 
         if (!result.TaskFound)

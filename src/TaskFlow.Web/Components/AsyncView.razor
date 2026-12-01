@@ -1,0 +1,35 @@
+﻿@if (IsLoading && !HasContent)
+{
+    <LoadingIndicator Text="@LoadingText" />
+}
+else if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center">
+        <span>@ErrorMessage</span>
+        @if (OnRetry.HasDelegate)
+        {
+            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="OnRetry">Retry</button>
+        }
+    </div>
+}
+else if (IsEmpty)
+{
+    @Empty
+}
+else
+{
+    <div class="@(IsLoading ? "opacity-50" : "")">
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public bool IsEmpty { get; set; }
+    [Parameter] public bool HasContent { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public string LoadingText { get; set; } = "Loading...";
+    [Parameter] public RenderFragment? Empty { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

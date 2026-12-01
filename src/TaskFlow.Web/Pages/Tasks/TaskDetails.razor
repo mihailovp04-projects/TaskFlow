@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject ITaskApiClient Api
 @inject NavigationManager Navigation
+@inject ToastService Toasts
 
 <PageTitle>Task #@Id - TaskFlow</PageTitle>
 
@@ -11,51 +12,62 @@
         Task #@Id was not found. <a href="tasks">Back to the list</a>
     </div>
 }
-else if (_task is null)
-{
-    <LoadingIndicator />
-}
 else
 {
-    <div class="details-header">
-        <h1>@_task.Title</h1>
-        <PriorityBadge Priority="_task.Priority" />
-    </div>
-
-    <dl class="row">
-        <dt class="col-sm-3">Status</dt>
-        <dd class="col-sm-9">
-            <div class="status-box">
-                <StatusSelector Value="_task.Status" ValueChanged="ChangeStatusAsync" Disabled="_busy" />
+    <AsyncView IsLoading="_isLoading" ErrorMessage="@_loadError" HasContent="_task is not null" OnRetry="LoadAsync">
+        @if (_task is not null)
+        {
+            <div class="details-header">
+                <h1>@_task.Title</h1>
+                <PriorityBadge Priority="_task.Priority" />
             </div>
-        </dd>
 
-        <dt class="col-sm-3">Project</dt>
-        <dd class="col-sm-9">@(_projectName ?? "(no project)")</dd>
+            <dl class="row">
+                <dt class="col-sm-3">Status</dt>
+                <dd class="col-sm-9">
+                    <div class="status-box">
+                        <StatusSelector @key="_statusVersion" Value="_task.Status" ValueChanged="ChangeStatusAsync" Disabled="_busy" />
+                    </div>
+                </dd>
 
-        <dt class="col-sm-3">Due date</dt>
-        <dd class="col-sm-9">
-            @(_task.DueDate?.ToString("yyyy-MM-dd") ?? "-")
-            @if (TaskDisplay.IsOverdue(_task, DateTime.Today))
+                <dt class="col-sm-3">Project</dt>
+                <dd class="col-sm-9">@(_projectName ?? "(no project)")</dd>
+
+                <dt class="col-sm-3">Due date</dt>
+                <dd class="col-sm-9">
+                    @(_task.DueDate?.ToString("yyyy-MM-dd") ?? "-")
+                    @if (TaskDisplay.IsOverdue(_task, DateTime.Today))
+                    {
+                        <span class="text-danger fw-semibold">overdue</span>
+                    }
+                </dd>
+
+                <dt class="col-sm-3">Created</dt>
+                <dd class="col-sm-9">@_task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd>
+
+                <dt class="col-sm-3">Completed</dt>
+                <dd class="col-sm-9">@(_task.CompletedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+            </dl>
+
+            <p class="description">@(_task.Description ?? "No description.")</p>
+
+            @if (_statusMessage is not null)
             {
-                <span class="text-danger fw-semibold">overdue</span>
+                <div class="alert alert-warning">@_statusMessage</div>
             }
-        </dd>
 
-        <dt class="col-sm-3">Created</dt>
-        <dd class="col-sm-9">@_task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd>
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger">@_error</div>
+            }
 
-        <dt class="col-sm-3">Completed</dt>
-        <dd class="col-sm-9">@(_task.CompletedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
-    </dl>
-
-    <p class="description">@(_task.Description ?? "No description.")</p>
-
-    <div class="actions">
-        <a class="btn btn-primary" href="tasks/@_task.Id/edit">Edit</a>
-        <ConfirmButton OnConfirmed="DeleteAsync" ConfirmText="Delete this task?">Delete task</ConfirmButton>
-        <a class="btn btn-link" href="tasks">Back to the list</a>
-    </div>
+            <div class="actions">
+                <a class="btn btn-primary @(_busy ? "disabled" : "")" href="tasks/@_task.Id/edit">Edit</a>
+                <ConfirmButton OnConfirmed="DeleteAsync" ConfirmText="Delete this task?" Disabled="_busy">Delete task</ConfirmButton>
+                <a class="btn btn-link" href="tasks">Back to the list</a>
+            </div>
+        }
+    </AsyncView>
 }
 
 @code {
@@ -65,25 +77,54 @@ else
     private TaskDto? _task;
     private string? _projectName;
     private bool _notFound;
+    private bool _isLoading;
     private bool _busy;
+    private int _statusVersion;
+    private string? _loadError;
+    private string? _statusMessage;
+    private string? _error;
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
     {
-        _task = null;
+        _isLoading = true;
         _notFound = false;
+        _loadError = null;
+        _statusMessage = null;
+        _error = null;
+        _task = null;
 
-        _task = await Api.GetTaskAsync(Id);
-        if (_task is null)
+        try
         {
-            _notFound = true;
-            return;
+            _task = await Api.GetTaskAsync(Id);
+            if (_task is null)
+            {
+                _notFound = true;
+                return;
+            }
+
+            _projectName = null;
+            if (_task.ProjectId is { } projectId)
+            {
+                var projects = await Api.GetProjectsAsync();
+                _projectName = projects.FirstOrDefault(p => p.Id == projectId)?.Name;
+            }
         }
-
-        _projectName = null;
-        if (_task.ProjectId is not null)
+        catch (ApiException ex) when (ex.StatusCode == 401)
         {
-            var projects = await Api.GetProjectsAsync();
-            _projectName = projects.FirstOrDefault(p => p.Id == _task.ProjectId)?.Name;
+        }
+        catch (ApiException ex)
+        {
+            _loadError = $"Could not load the task: {ex.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "The API is not reachable. Check that TaskFlow.Api is running on http://localhost:5080.";
+        }
+        finally
+        {
+            _isLoading = false;
         }
     }
 
@@ -95,14 +136,60 @@ else
         }
 
         _busy = true;
-        await Api.ChangeStatusAsync(_task.Id, status.Value);
-        _task = await Api.GetTaskAsync(_task.Id);
-        _busy = false;
+        _statusMessage = null;
+        _error = null;
+        try
+        {
+            var found = await Api.ChangeStatusAsync(_task.Id, status.Value);
+            if (!found)
+            {
+                _notFound = true;
+                return;
+            }
+
+            _task = await Api.GetTaskAsync(_task.Id) ?? _task;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            _statusMessage = ex.Problem.Detail ?? ex.Message;
+            _statusVersion++;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = $"The status was not saved: {ex.Message}";
+            _statusVersion++;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task DeleteAsync()
     {
-        await Api.DeleteTaskAsync(Id);
-        Navigation.NavigateTo("tasks");
+        _busy = true;
+        _error = null;
+        try
+        {
+            var deleted = await Api.DeleteTaskAsync(Id);
+            await Toasts.ShowAsync(
+                deleted ? $"Task \"{_task?.Title}\" deleted." : $"Task #{Id} was already deleted.",
+                deleted ? ToastKind.Success : ToastKind.Warning);
+            Navigation.NavigateTo("tasks");
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = $"The task was not deleted: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 }

@@ -64,3 +64,36 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "status": "InProgress" }
+### 12. Создание проекта -> 201 Created (при повторном запуске поменяйте имя, иначе будет 409)
+# @name project
+POST {{api}}/api/projects
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Week 8 demo project", "description": "Created from .http" }
+
+### 13. Повторное имя проекта -> 409 Conflict, title "Project already exists"
+POST {{api}}/api/projects
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Week 8 demo project" }
+
+### 14. Задачи проекта -> 200, PagedResult только со своими задачами
+GET {{api}}/api/projects/{{project.response.body.$.id}}/tasks?page=1&pageSize=10
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 15. Задачи несуществующего проекта -> 404 ProblemDetails, title "Project not found"
+GET {{api}}/api/projects/999999/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 16. Вход Боба: нужен для следующего запроса
+# @name bob
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "bob@taskflow.local", "password": "Passw0rd!" }
+
+### 17. Задача Алисы (из запроса 9) с токеном Боба -> 404, а не 403
+GET {{api}}/api/tasks/{{created.response.body.$.id}}
+Authorization: Bearer {{bob.response.body.$.accessToken}}

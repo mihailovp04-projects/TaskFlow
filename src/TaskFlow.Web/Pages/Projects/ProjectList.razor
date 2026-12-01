@@ -1,51 +1,51 @@
 ﻿@page "/projects"
 @attribute [Authorize]
 @inject ITaskApiClient Api
+@inject ToastService Toasts
 
 <PageTitle>Projects - TaskFlow</PageTitle>
 
 <h1>Projects</h1>
 
-@if (_projects is null)
-{
-    <LoadingIndicator />
-}
-else if (_projects.Count == 0)
-{
-    <EmptyState>No projects yet.</EmptyState>
-}
-else
-{
-    <table class="table table-hover align-middle">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th class="text-end">Open tasks</th>
-                <th class="text-end">All tasks</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var project in _projects)
-            {
-                <tr @key="project.Id">
-                    <td><a href="projects/@project.Id">@project.Name</a></td>
-                    <td>@(project.Description ?? "-")</td>
-                    <td class="text-end">@OpenCount(project.Id)</td>
-                    <td class="text-end">@TotalCount(project.Id)</td>
-                    <td class="text-end">
-                        <a class="btn btn-sm btn-outline-primary" href="@($"tasks/new?projectId={project.Id}")">Add task</a>
-                    </td>
+<AsyncView IsLoading="_isLoading" ErrorMessage="@_error" IsEmpty="@(_projects is { Count: 0 })"
+           HasContent="_projects is not null" OnRetry="LoadAsync" LoadingText="Loading projects...">
+    <Empty>
+        <EmptyState>No projects yet.</EmptyState>
+    </Empty>
+    <ChildContent>
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th class="text-end">Open tasks</th>
+                    <th class="text-end">All tasks</th>
+                    <th></th>
                 </tr>
-            }
-        </tbody>
-    </table>
-}
+            </thead>
+            <tbody>
+                @foreach (var project in _projects!)
+                {
+                    var counts = CountsFor(project.Id);
+                    <tr @key="project.Id">
+                        <td><a href="projects/@project.Id">@project.Name</a></td>
+                        <td>@(project.Description ?? "-")</td>
+                        <td class="text-end">@counts.Open</td>
+                        <td class="text-end">@counts.All</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-secondary" href="@($"tasks?projectId={project.Id}")">Tasks</a>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"tasks/new?projectId={project.Id}")">Add task</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </ChildContent>
+</AsyncView>
 
 <h2 class="h4 mt-4">New project</h2>
 
-<EditForm Model="_model" OnValidSubmit="CreateAsync">
+<EditForm EditContext="_editContext" OnValidSubmit="CreateAsync">
     <DataAnnotationsValidator />
     <div class="row g-2 align-items-start">
         <div class="col-md-4">
@@ -62,52 +62,101 @@ else
     </div>
 </EditForm>
 
-@if (_error is not null)
+@if (_createError is not null)
 {
-    <div class="alert alert-danger mt-2">@_error</div>
+    <div class="alert alert-danger mt-2">@_createError</div>
 }
 
 @code {
     private List<ProjectDto>? _projects;
-    private IReadOnlyList<TaskDto> _tasks = [];
-    private ProjectFormModel _model = new();
-    private bool _saving;
+    private Dictionary<int, (int Open, int All)> _counts = [];
+    private bool _isLoading;
     private string? _error;
+
+    private ProjectFormModel _model = new();
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _serverMessages = default!;
+    private bool _saving;
+    private string? _createError;
 
     protected override async Task OnInitializedAsync()
     {
+        ResetForm();
         await LoadAsync();
+    }
+
+    private void ResetForm()
+    {
+        _model = new ProjectFormModel();
+        _editContext = new EditContext(_model);
+        var messages = new ValidationMessageStore(_editContext);
+        _editContext.OnFieldChanged += (_, e) => messages.Clear(e.FieldIdentifier);
+        _editContext.OnValidationRequested += (_, _) => messages.Clear();
+        _serverMessages = messages;
     }
 
     private async Task LoadAsync()
     {
-        var projects = await Api.GetProjectsAsync();
-                // Неделя 8: задачи приходят страницами; для счётчиков берём одну страницу максимального размера
-        var page = await Api.GetTasksAsync(new TaskQuery { PageSize = TaskQuery.MaxPageSize });
-        _tasks = page.Items;
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            var projects = (await Api.GetProjectsAsync()).ToList();
+            var counts = await Task.WhenAll(projects.Select(p => LoadCountsAsync(p.Id)));
 
-        _projects = projects.ToList();
+            _counts = projects.Select(p => p.Id).Zip(counts).ToDictionary(x => x.First, x => x.Second);
+            _projects = projects;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (ApiException ex)
+        {
+            _error = $"Could not load projects: {ex.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The API is not reachable. Check that TaskFlow.Api is running on http://localhost:5080.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
-    private int TotalCount(int projectId) => _tasks.Count(t => t.ProjectId == projectId);
+    private async Task<(int Open, int All)> LoadCountsAsync(int projectId)
+    {
+        var all = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, PageSize = 1 });
+        var todo = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, Status = TaskItemStatus.Todo, PageSize = 1 });
+        var inProgress = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, Status = TaskItemStatus.InProgress, PageSize = 1 });
+        return (todo.TotalCount + inProgress.TotalCount, all.TotalCount);
+    }
 
-    private int OpenCount(int projectId) =>
-        _tasks.Count(t => t.ProjectId == projectId && t.Status != TaskItemStatus.Done);
+    private (int Open, int All) CountsFor(int projectId) =>
+        _counts.TryGetValue(projectId, out var counts) ? counts : (0, 0);
 
     private async Task CreateAsync()
     {
         _saving = true;
-        _error = null;
+        _createError = null;
         try
         {
-            await Api.CreateProjectAsync(_model.ToCreateRequest());
-            // новая модель = пустая форма без старых ошибок
-            _model = new ProjectFormModel();
+            var created = await Api.CreateProjectAsync(_model.ToCreateRequest());
+            ResetForm();
+            await Toasts.ShowAsync($"Project \"{created.Name}\" created.", ToastKind.Success);
             await LoadAsync();
         }
         catch (InvalidOperationException ex)
         {
-            _error = ex.Message;
+            _serverMessages.Add(_editContext.Field(nameof(ProjectFormModel.Name)), ex.Message);
+            _editContext.NotifyValidationStateChanged();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _createError = $"The project was not saved: {ex.Message}";
         }
         finally
         {

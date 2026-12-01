@@ -2,10 +2,12 @@
 using TaskFlow.Api.Mappings;
 using TaskFlow.Domain.Abstractions;
 using TaskFlow.Shared.Dtos;
+using Microsoft.AspNetCore.Authorization;
 
 namespace TaskFlow.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/tasks/stats")]
 public sealed class TaskStatsController(ITaskService taskService) : ControllerBase
 {

@@ -1,0 +1,28 @@
+# Результаты сборки и файлы IDE: в контексте сборки не нужны и ломают кэш слоёв
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+**/node_modules/
+
+# Git и служебные файлы
+.git/
+.gitignore
+.gitattributes
+
+# Секреты: никогда не попадают в образ
+.env
+**/*.env
+
+# Папки, которые не нужны для сборки образов
+tests/
+submissions/
+database/
+docs/
+
+# Файлы Docker и документация
+docker-compose*.yml
+**/Dockerfile
+**/.dockerignore
+README.md

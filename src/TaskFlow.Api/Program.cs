@@ -22,6 +22,11 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<TaskFlowDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+// Проверка состояния: приложение живо и база данных доступна
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<TaskFlowDbContext>();
+
+
 builder.Services.AddAuthorization();
 builder.Services.AddIdentityApiEndpoints<AppUser>(options =>
 {
@@ -91,19 +96,26 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 var app = builder.Build();
 
+// Миграции при старте только в Development и Docker; в продакшене это отдельный шаг развёртывания
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<TaskFlowDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<RequestTimingMiddleware>();
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
+// OpenAPI и Scalar: локальная разработка и Docker
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
-
-    await using var scope = app.Services.CreateAsyncScope();
-    var db = scope.ServiceProvider.GetRequiredService<TaskFlowDbContext>();
-    await DbSeeder.SeedAsync(db);
 }
+
 
 app.UseCors("WebClient");
 app.UseAuthentication();
@@ -114,5 +126,9 @@ app.MapControllers();
 app.MapGroup("/api/auth")
     .MapIdentityApi<AppUser>()
     .WithTags("Auth");
+
+// GET /health -> 200 "Healthy" или 503 "Unhealthy"
+app.MapHealthChecks("/health");
+
 
 app.Run();

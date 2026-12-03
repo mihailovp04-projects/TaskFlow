@@ -10,14 +10,16 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-var apiBaseUrl = builder.Configuration["ApiBaseUrl"]
-    ?? throw new InvalidOperationException("ApiBaseUrl is missing in wwwroot/appsettings.json.");
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"];
+var apiBaseAddress = string.IsNullOrWhiteSpace(apiBaseUrl)
+    ? new Uri(builder.HostEnvironment.BaseAddress)
+    : new Uri(apiBaseUrl);
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
 builder.Services.AddTransient<AuthHeaderHandler>();
 builder.Services
-    .AddHttpClient<ITaskApiClient, HttpTaskApiClient>(client => client.BaseAddress = new Uri(apiBaseUrl))
+    .AddHttpClient<ITaskApiClient, HttpTaskApiClient>(client => client.BaseAddress = apiBaseAddress)
     .AddHttpMessageHandler<AuthHeaderHandler>();
 
 builder.Services.AddSingleton<LocalStorageService>();
@@ -32,7 +34,7 @@ builder.Services.AddSingleton<TokenAuthStateProvider>();
 builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<TokenAuthStateProvider>());
 
 builder.Services.AddScoped(sp => new AuthService(
-    new HttpClient { BaseAddress = new Uri(apiBaseUrl) },
+    new HttpClient { BaseAddress = apiBaseAddress },
     sp.GetRequiredService<TokenAuthStateProvider>()));
 
 await builder.Build().RunAsync();

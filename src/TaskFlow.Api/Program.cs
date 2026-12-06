@@ -12,6 +12,7 @@ using TaskFlow.Infrastructure.Data;
 using TaskFlow.Infrastructure.Repositories;
 using TaskFlow.Infrastructure.Identity;
 using TaskFlow.Infrastructure.Tasks;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -127,8 +128,25 @@ app.MapGroup("/api/auth")
     .MapIdentityApi<AppUser>()
     .WithTags("Auth");
 
-// GET /health -> 200 "Healthy" или 503 "Unhealthy"
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = async (context, report) =>
+    {
+        await context.Response.WriteAsJsonAsync(new
+        {
+            status = report.Status.ToString(),
+            totalDurationMs = Math.Round(report.TotalDuration.TotalMilliseconds, 1),
+            checks = report.Entries.Select(entry => new
+            {
+                name = entry.Key,
+                status = entry.Value.Status.ToString(),
+                durationMs = Math.Round(entry.Value.Duration.TotalMilliseconds, 1)
+            })
+        });
+    }
+});
 
 
 app.Run();
+
+

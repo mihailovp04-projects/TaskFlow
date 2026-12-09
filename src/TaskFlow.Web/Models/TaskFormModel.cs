@@ -1,17 +1,17 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using TaskFlow.Domain.Enums;
 using TaskFlow.Shared.Dtos;
+using TaskFlow.Domain.Entities;
 
 namespace TaskFlow.Web.Models;
 
-// Модель формы задачи: одна для создания и для редактирования
 public sealed class TaskFormModel : IValidatableObject
 {
     [Required(ErrorMessage = "Title is required.")]
-    [StringLength(200, ErrorMessage = "Title must be at most 200 characters.")]
+    [StringLength(TaskItem.TitleMaxLength, ErrorMessage = "Title must be at most {1} characters.")]
     public string Title { get; set; } = string.Empty;
 
-    [StringLength(2000, ErrorMessage = "Description must be at most 2000 characters.")]
+    [StringLength(TaskItem.DescriptionMaxLength, ErrorMessage = "Description must be at most {1} characters.")]
     public string? Description { get; set; }
 
     public TaskPriority Priority { get; set; } = TaskPriority.Medium;

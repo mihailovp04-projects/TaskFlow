@@ -1,14 +1,15 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using TaskFlow.Domain.Entities;
 
 namespace TaskFlow.Shared.Dtos;
 
 public sealed class UpdateProjectRequest
 {
     [Required]
-    [StringLength(100)]
+    [StringLength(Project.NameMaxLength)]
     public string Name { get; set; } = string.Empty;
 
-    [StringLength(2000)]
+    [StringLength(Project.DescriptionMaxLength)]
     public string? Description { get; set; }
 
     [RegularExpression("^#[0-9A-Fa-f]{6}$")]

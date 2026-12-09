@@ -7,6 +7,8 @@
     <Project Path="src/TaskFlow.Web/TaskFlow.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TaskFlow.Api.Tests/TaskFlow.Api.Tests.csproj" />
     <Project Path="tests/TaskFlow.Domain.Tests/TaskFlow.Domain.Tests.csproj" />
+    <Project Path="tests/TaskFlow.Web.Tests/TaskFlow.Web.Tests.csproj" />
   </Folder>
 </Solution>

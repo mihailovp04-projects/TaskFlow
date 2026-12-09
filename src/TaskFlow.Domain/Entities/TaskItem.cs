@@ -123,6 +123,24 @@ public class TaskItem : BaseEntity
         CompletedAt = null;
     }
 
+    public void ChangeStatus(TaskItemStatus newStatus, DateTime now)
+    {
+        switch (newStatus)
+        {
+            case TaskItemStatus.InProgress:
+                Start();
+                break;
+            case TaskItemStatus.Done:
+                Complete(now);
+                break;
+            case TaskItemStatus.Todo:
+                Reopen();
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(newStatus), newStatus, "Unknown task status.");
+        }
+    }
+
     public bool IsOverdue(DateTime now) =>
         Status != TaskItemStatus.Done
         && DueDate is not null

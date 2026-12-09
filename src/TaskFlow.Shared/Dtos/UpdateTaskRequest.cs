@@ -1,15 +1,16 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using TaskFlow.Domain.Enums;
+using TaskFlow.Domain.Entities;
 
 namespace TaskFlow.Shared.Dtos;
 
 public sealed class UpdateTaskRequest
 {
     [Required]
-    [StringLength(200)]
+    [StringLength(TaskItem.TitleMaxLength)]
     public string Title { get; set; } = string.Empty;
 
-    [StringLength(2000)]
+    [StringLength(TaskItem.DescriptionMaxLength)]
     public string? Description { get; set; }
 
     [EnumDataType(typeof(TaskPriority))]

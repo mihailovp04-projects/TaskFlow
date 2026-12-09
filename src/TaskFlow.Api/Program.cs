@@ -13,6 +13,7 @@ using TaskFlow.Infrastructure.Repositories;
 using TaskFlow.Infrastructure.Identity;
 using TaskFlow.Infrastructure.Tasks;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using TaskFlow.Api.Configuration;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -44,7 +45,7 @@ var allowedOrigins = builder.Configuration
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("WebClient", policy => policy
+    options.AddPolicy(CorsPolicies.WebClient, policy => policy
         .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
@@ -97,8 +98,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 var app = builder.Build();
 
-// Миграции при старте только в Development и Docker; в продакшене это отдельный шаг развёртывания
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment(AppEnvironments.Docker))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TaskFlowDbContext>();
@@ -111,14 +111,14 @@ app.UseMiddleware<RequestTimingMiddleware>();
 app.UseExceptionHandler();
 
 // OpenAPI и Scalar: локальная разработка и Docker
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment(AppEnvironments.Docker))
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
 
 
-app.UseCors("WebClient");
+app.UseCors(CorsPolicies.WebClient);
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -148,5 +148,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 
 
 app.Run();
+
+public partial class Program { }
 
 

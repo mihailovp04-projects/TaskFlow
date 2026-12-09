@@ -489,3 +489,5 @@ $RECYCLE.BIN/
 
 # Бэкапы базы из Docker
 backups/
+
+coverage-report/

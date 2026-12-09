@@ -79,21 +79,7 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
         if (task is null)
             return null;
 
-        // Правила переходов живут в домене (неделя 2); недопустимый переход -> InvalidOperationException
-        switch (newStatus)
-        {
-            case TaskItemStatus.InProgress:
-                task.Start();
-                break;
-            case TaskItemStatus.Done:
-                task.Complete(timeProvider.GetUtcNow().UtcDateTime);
-                break;
-            case TaskItemStatus.Todo:
-                task.Reopen();
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(newStatus), newStatus, "Unknown task status.");
-        }
+        task.ChangeStatus(newStatus, timeProvider.GetUtcNow().UtcDateTime);
 
         await db.SaveChangesAsync(ct);
         return task;

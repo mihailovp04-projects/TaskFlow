@@ -40,20 +40,7 @@ public sealed class TaskService(ITaskRepository repository, TimeProvider timePro
         if (task is null)
             return null;
 
-        switch (newStatus)
-        {
-            case TaskItemStatus.InProgress:
-                task.Start();
-                break;
-            case TaskItemStatus.Done:
-                task.Complete(timeProvider.GetUtcNow().UtcDateTime);
-                break;
-            case TaskItemStatus.Todo:
-                task.Reopen();
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(newStatus), newStatus, "Unknown task status.");
-        }
+        task.ChangeStatus(newStatus, timeProvider.GetUtcNow().UtcDateTime);
 
         await repository.UpdateAsync(task, ct);
         return task;

@@ -7,8 +7,18 @@ public class Project : BaseEntity
     public const int NameMaxLength = 100;
     public const int DescriptionMaxLength = 2000;
     public const int ColorMaxLength = 7;
-    // Цвет метки проекта в формате #RRGGBB
     public string? Color { get; set; }
+    public string? OwnerId { get; private set; }
+
+    public void AssignOwner(string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            throw new ArgumentException("Owner id is required.", nameof(ownerId));
+        }
+
+        OwnerId = ownerId;
+    }
 
     private string _name = string.Empty;
 

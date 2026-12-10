@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TaskFlow.Domain.Entities;
+using TaskFlow.Infrastructure.Identity;
 
 namespace TaskFlow.Infrastructure.Configurations;
 
@@ -22,8 +23,14 @@ public class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(p => p.Description)
             .HasMaxLength(Project.DescriptionMaxLength);
 
-        // UNIQUE INDEX IX_Projects_Name
-        builder.HasIndex(p => p.Name).IsUnique();
+        builder.Property(p => p.OwnerId).HasMaxLength(450);
+
+        builder.HasIndex(p => new { p.OwnerId, p.Name }).IsUnique();
+
+        builder.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(p => p.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Анонимные объекты: HasData задаёт значения столбцов и не вызывает конструктор Project
         builder.HasData(

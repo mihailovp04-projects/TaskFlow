@@ -96,6 +96,6 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
         return true;
     }
 
-    public Task<bool> ProjectExistsAsync(int projectId, CancellationToken ct = default) =>
-        db.Projects.AnyAsync(p => p.Id == projectId, ct);
+    public Task<bool> ProjectExistsAsync(string ownerId, int projectId, CancellationToken ct = default) =>
+    db.Projects.AnyAsync(p => p.Id == projectId && p.OwnerId == ownerId, ct);
 }

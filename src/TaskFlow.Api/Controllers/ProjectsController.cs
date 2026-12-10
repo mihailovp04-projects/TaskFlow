@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Mappings;
-using TaskFlow.Domain.Abstractions;
+using TaskFlow.Infrastructure.Projects;
 using TaskFlow.Infrastructure.Tasks;
 using TaskFlow.Shared.Dtos;
 
@@ -13,7 +13,7 @@ namespace TaskFlow.Api.Controllers;
 [Route("api/projects")]
 [Authorize]
 public sealed class ProjectsController(
-    IProjectService projectService,
+    IUserProjectService projects,
     IUserTaskService tasks,
     TimeProvider timeProvider,
     ILogger<ProjectsController> logger) : ControllerBase
@@ -22,9 +22,8 @@ public sealed class ProjectsController(
     [ProducesResponseType<IReadOnlyList<ProjectDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ProjectDto>>> GetAll(CancellationToken cancellationToken)
     {
-        var projects = await projectService.GetAllAsync(cancellationToken);
-        var result = projects.Select(p => p.ToDto()).ToList();
-        return Ok(result);
+        var list = await projects.GetAllAsync(User.GetUserId(), cancellationToken);
+        return Ok(list.Select(p => p.ToDto()).ToList());
     }
 
     [HttpGet("{id:int}")]
@@ -32,9 +31,9 @@ public sealed class ProjectsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectDto>> GetById(int id, CancellationToken cancellationToken)
     {
-        var project = await projectService.GetByIdAsync(id, cancellationToken);
+        var project = await projects.GetByIdAsync(User.GetUserId(), id, cancellationToken);
         if (project is null)
-            return NotFound();
+            return ProjectNotFound(id);
 
         return project.ToDto();
     }
@@ -47,9 +46,11 @@ public sealed class ProjectsController(
         [FromBody] CreateProjectRequest request,
         CancellationToken cancellationToken)
     {
+        var userId = User.GetUserId();
+
         try
         {
-            var created = await projectService.CreateAsync(request.ToEntity(), cancellationToken);
+            var created = await projects.CreateAsync(userId, request.ToEntity(), cancellationToken);
             logger.LogInformation("Project {ProjectId} created", created.Id);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created.ToDto());
         }
@@ -72,16 +73,13 @@ public sealed class ProjectsController(
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (!await tasks.ProjectExistsAsync(id, cancellationToken))
-        {
-            return Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Project not found",
-                detail: $"Project {id} does not exist.");
-        }
+        var userId = User.GetUserId();
+
+        if (!await projects.ExistsAsync(userId, id, cancellationToken))
+            return ProjectNotFound(id);
 
         var query = new TaskQuery { ProjectId = id, Page = page, PageSize = pageSize };
-        var result = await tasks.GetPageAsync(User.GetUserId(), query, cancellationToken);
+        var result = await tasks.GetPageAsync(userId, query, cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
         return result.Map(t => t.ToDto(now));
     }
@@ -96,11 +94,13 @@ public sealed class ProjectsController(
         [FromBody] UpdateProjectRequest request,
         CancellationToken cancellationToken)
     {
+        var userId = User.GetUserId();
+
         try
         {
-            var updated = await projectService.UpdateAsync(id, request.Name, request.Description, request.Color, cancellationToken);
+            var updated = await projects.UpdateAsync(userId, id, request.Name, request.Description, request.Color, cancellationToken);
             if (!updated)
-                return NotFound();
+                return ProjectNotFound(id);
 
             logger.LogInformation("Project {ProjectId} updated", id);
             return NoContent();
@@ -121,11 +121,13 @@ public sealed class ProjectsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
+        var userId = User.GetUserId();
+
         try
         {
-            var deleted = await projectService.DeleteAsync(id, cancellationToken);
+            var deleted = await projects.DeleteAsync(userId, id, cancellationToken);
             if (!deleted)
-                return NotFound();
+                return ProjectNotFound(id);
 
             logger.LogInformation("Project {ProjectId} deleted", id);
             return NoContent();
@@ -138,6 +140,12 @@ public sealed class ProjectsController(
                 detail: ex.Message);
         }
     }
+
+    private ObjectResult ProjectNotFound(int id) =>
+        Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Project not found",
+            detail: $"Project {id} does not exist.");
 
     private ObjectResult ProjectConflict(string detail) =>
         Problem(

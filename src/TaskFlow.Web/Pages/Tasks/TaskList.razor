@@ -87,14 +87,20 @@
                 @foreach (var task in VisibleTasks)
                 {
                                         <tr @key="task.Id" class="@(TaskDisplay.IsOverdue(task, DateTime.Today) ? "table-danger" : null)">
-                        <td><a href="tasks/@task.Id">@task.Title</a></td>
+                                                <td>
+                            <a href="tasks/@task.Id">@task.Title</a>
+                            @if (task.Tags.Count > 0)
+                            {
+                                <div class="mt-1"><TagChips Tags="task.Tags" /></div>
+                            }
+                        </td>
                         <td>@ProjectName(task.ProjectId)</td>
                         <td><PriorityBadge Priority="task.Priority" /></td>
                                                 <td>
                             @(task.DueDate?.ToString("yyyy-MM-dd") ?? "-")
                             @if (TaskDisplay.IsOverdue(task, DateTime.Today))
                             {
-                                <span class="text-danger fw-semibold text-nowrap"><span aria-hidden="true">⚠</span> Overdue</span>
+                                <span class="text-danger fw-semibold text-nowrap ms-1"><span aria-hidden="true">⚠</span> Overdue</span>
                             }
                         </td>
                                                 <td class="text-nowrap">

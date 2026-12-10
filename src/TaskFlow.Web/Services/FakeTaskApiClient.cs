@@ -81,7 +81,8 @@ public sealed class FakeTaskApiClient : ITaskApiClient
             Status = TaskItemStatus.Todo,
             DueDate = request.DueDate,
             ProjectId = request.ProjectId,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            Tags = request.Tags ?? []
         };
 
         _tasks.Add(task);
@@ -105,7 +106,8 @@ public sealed class FakeTaskApiClient : ITaskApiClient
             Description = request.Description,
             Priority = request.Priority,
             DueDate = request.DueDate,
-            ProjectId = request.ProjectId
+            ProjectId = request.ProjectId,
+            Tags = request.Tags ?? _tasks[index].Tags
         };
         return true;
     }

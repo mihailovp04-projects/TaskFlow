@@ -4,6 +4,7 @@ using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Mappings;
 using TaskFlow.Infrastructure.Tasks;
 using TaskFlow.Shared.Dtos;
+using TaskFlow.Domain.Entities;
 
 namespace TaskFlow.Api.Controllers;
 
@@ -46,11 +47,16 @@ public sealed class TasksController(
             ModelState.AddModelError(nameof(CreateTaskRequest.DueDate), "Due date cannot be in the past.");
 
         await ValidateProjectAsync(request.ProjectId, cancellationToken);
+        ValidateTagNames(request.Tags);
 
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
-        var created = await tasks.CreateAsync(User.GetUserId(), request.ToEntity(), cancellationToken);
+        var entity = request.ToEntity();
+        if (request.Tags is not null)
+            await tasks.AssignTagsAsync(entity, request.Tags, cancellationToken);
+
+        var created = await tasks.CreateAsync(User.GetUserId(), entity, cancellationToken);
         logger.LogInformation("Task {TaskId} created with priority {Priority}", created.Id, created.Priority);
 
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created.ToDto(Now()));
@@ -63,6 +69,7 @@ public sealed class TasksController(
         CancellationToken cancellationToken)
     {
         await ValidateProjectAsync(request.ProjectId, cancellationToken);
+        ValidateTagNames(request.Tags);
 
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
@@ -72,6 +79,8 @@ public sealed class TasksController(
             return TaskNotFound(id);
 
         request.ApplyTo(task);
+        if (request.Tags is not null)
+            await tasks.AssignTagsAsync(task, request.Tags, cancellationToken);
         await tasks.UpdateAsync(task, cancellationToken);
         logger.LogInformation("Task {TaskId} updated", id);
 
@@ -132,6 +141,11 @@ public sealed class TasksController(
     {
         if (projectId is { } id && !await tasks.ProjectExistsAsync(User.GetUserId(), id, cancellationToken))
             ModelState.AddModelError(nameof(CreateTaskRequest.ProjectId), $"Project {id} does not exist.");
+    }
+    private void ValidateTagNames(IReadOnlyCollection<string>? names)
+    {
+        if (names is not null && names.Any(n => n is not null && n.Trim().Length > Tag.NameMaxLength))
+            ModelState.AddModelError(nameof(CreateTaskRequest.Tags), $"Tag name must be at most {Tag.NameMaxLength} characters.");
     }
 
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;

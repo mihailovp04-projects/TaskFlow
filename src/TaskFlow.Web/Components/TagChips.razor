@@ -1,0 +1,9 @@
+﻿@foreach (var tag in Tags)
+{
+    <span class="badge rounded-pill text-bg-light border me-1">@tag</span>
+}
+
+@code {
+    [Parameter]
+    public IReadOnlyList<string> Tags { get; set; } = [];
+}

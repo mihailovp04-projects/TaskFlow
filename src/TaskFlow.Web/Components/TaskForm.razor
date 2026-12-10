@@ -30,6 +30,12 @@
             </InputSelect>
         </div>
 
+            <div class="mb-3">
+        <label for="tags" class="form-label">Tags (comma separated, up to 10)</label>
+        <InputText id="tags" class="form-control" placeholder="urgent, client" @bind-Value="Model.Tags" />
+        <ValidationMessage For="() => Model.Tags" />
+    </div>
+
         <div class="col-md-4 mb-3">
             <label for="dueDate" class="form-label">Due date</label>
             <InputDate id="dueDate" class="form-control" @bind-Value="Model.DueDate" />

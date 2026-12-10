@@ -16,7 +16,8 @@ public static class TaskMappings
         CompletedAt = task.CompletedAt,
         ProjectId = task.ProjectId,
         CreatedAt = task.CreatedAt,
-        IsOverdue = task.IsOverdue(now)
+        IsOverdue = task.IsOverdue(now),
+        Tags = task.Tags.Select(t => t.Name).Order().ToList()
     };
 
 

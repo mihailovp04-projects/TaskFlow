@@ -8,6 +8,8 @@ public class TaskItem : BaseEntity
     public const int TitleMaxLength = 200;
     public const int DescriptionMaxLength = 2000;
 
+    public const int MaxTags = 10;
+
     private string _title = string.Empty;
     private string? _description;
 
@@ -122,6 +124,20 @@ public class TaskItem : BaseEntity
         Status = TaskItemStatus.Todo;
         CompletedAt = null;
     }
+
+    public void ReplaceTags(IEnumerable<Tag> tags)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+
+        var unique = tags.DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (unique.Count > MaxTags)
+        {
+            throw new ArgumentException($"A task can have at most {MaxTags} tags.", nameof(tags));
+        }
+
+        Tags.Clear();
+        Tags.AddRange(unique);
+    }   
 
     public void ChangeStatus(TaskItemStatus newStatus, DateTime now)
     {

@@ -4,6 +4,7 @@ using TaskFlow.Domain.Enums;
 using TaskFlow.Infrastructure.Data;
 using TaskFlow.Shared.Dtos;
 
+
 namespace TaskFlow.Infrastructure.Tasks;
 
 public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvider) : IUserTaskService
@@ -16,8 +17,9 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
 
         // IQueryable - описание запроса; SQL ещё не выполнен. Только чтение: без отслеживания
         IQueryable<TaskItem> tasks = db.Tasks
-            .AsNoTracking()
-            .Where(t => t.OwnerId == ownerId);
+    .AsNoTracking()
+    .Include(t => t.Tags)
+    .Where(t => t.OwnerId == ownerId);
 
         if (query.Status is { } status)
             tasks = tasks.Where(t => t.Status == status);
@@ -62,7 +64,9 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
 
     // С отслеживанием: контроллер может изменить задачу и вызвать UpdateAsync
     public Task<TaskItem?> GetByIdAsync(string ownerId, int id, CancellationToken ct = default) =>
-        db.Tasks.FirstOrDefaultAsync(t => t.Id == id && t.OwnerId == ownerId, ct);
+        db.Tasks
+            .Include(t => t.Tags)
+            .FirstOrDefaultAsync(t => t.Id == id && t.OwnerId == ownerId, ct);
 
     public async Task<TaskItem> CreateAsync(string ownerId, TaskItem task, CancellationToken ct = default)
     {
@@ -102,4 +106,26 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
 
     public Task<bool> ProjectExistsAsync(string ownerId, int projectId, CancellationToken ct = default) =>
     db.Projects.AnyAsync(p => p.Id == projectId && p.OwnerId == ownerId, ct);
+
+    public async Task AssignTagsAsync(TaskItem task, IReadOnlyCollection<string> names, CancellationToken ct = default)
+    {
+        var cleaned = names
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var lowered = cleaned.Select(n => n.ToLowerInvariant()).ToList();
+        var existing = await db.Tags
+            .Where(t => lowered.Contains(t.Name.ToLower()))
+            .ToListAsync(ct);
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var tags = cleaned
+            .Select(name => existing.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))
+                ?? new Tag(name) { CreatedAt = now })
+            .ToList();
+
+        task.ReplaceTags(tags);
+    }
 }

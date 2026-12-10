@@ -20,4 +20,7 @@ public sealed class CreateTaskRequest
 
     [Range(1, int.MaxValue)]
     public int? ProjectId { get; set; }
+
+    [MaxLength(TaskItem.MaxTags, ErrorMessage = "A task can have at most {1} tags.")]
+    public List<string>? Tags { get; set; }
 }

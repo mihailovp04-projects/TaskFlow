@@ -19,6 +19,7 @@ public sealed class TaskFormModel : IValidatableObject
     public DateTime? DueDate { get; set; }
 
     public int? ProjectId { get; set; }
+    public string? Tags { get; set; }
 
     public static TaskFormModel FromDto(TaskDto dto) => new()
     {
@@ -26,7 +27,8 @@ public sealed class TaskFormModel : IValidatableObject
         Description = dto.Description,
         Priority = dto.Priority,
         DueDate = dto.DueDate,
-        ProjectId = dto.ProjectId
+        ProjectId = dto.ProjectId,
+        Tags = string.Join(", ", dto.Tags)
     };
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -39,6 +41,16 @@ public sealed class TaskFormModel : IValidatableObject
                 "Critical tasks need a description of at least 10 characters.",
                 new[] { nameof(Description) });
         }
+        var tags = ParseTags(Tags);
+        if (tags.Count > TaskItem.MaxTags)
+        {
+            yield return new ValidationResult($"A task can have at most {TaskItem.MaxTags} tags.", new[] { nameof(Tags) });
+        }
+
+        if (tags.Any(t => t.Length > Tag.NameMaxLength))
+        {
+            yield return new ValidationResult($"Tag name must be at most {Tag.NameMaxLength} characters.", new[] { nameof(Tags) });
+        }
     }
 
     public CreateTaskRequest ToCreateRequest() => new()
@@ -47,7 +59,8 @@ public sealed class TaskFormModel : IValidatableObject
         Description = NormalizeText(Description),
         Priority = Priority,
         DueDate = DueDate,
-        ProjectId = ProjectId
+        ProjectId = ProjectId,
+        Tags = ParseTags(Tags)
     };
 
     public UpdateTaskRequest ToUpdateRequest() => new()
@@ -56,10 +69,17 @@ public sealed class TaskFormModel : IValidatableObject
         Description = NormalizeText(Description),
         Priority = Priority,
         DueDate = DueDate,
-        ProjectId = ProjectId
+        ProjectId = ProjectId,
+        Tags = ParseTags(Tags)
     };
+    public static List<string> ParseTags(string? text) =>
+    (text ?? string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     // пустое описание отправляем как null, а не как "   "
     private static string? NormalizeText(string? text) =>
         string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }
+

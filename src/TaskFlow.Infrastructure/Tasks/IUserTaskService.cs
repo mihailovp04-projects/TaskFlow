@@ -23,4 +23,6 @@ public interface IUserTaskService
     Task<bool> DeleteAsync(string ownerId, int id, CancellationToken ct = default);
 
     Task<bool> ProjectExistsAsync(string ownerId, int projectId, CancellationToken ct = default);
+
+    Task AssignTagsAsync(TaskItem task, IReadOnlyCollection<string> names, CancellationToken ct = default);
 }

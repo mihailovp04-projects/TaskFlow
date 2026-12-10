@@ -15,4 +15,5 @@ public sealed record TaskDto
     public int? ProjectId { get; init; }
     public DateTime CreatedAt { get; init; }
     public bool IsOverdue { get; init; }
+    public IReadOnlyList<string> Tags { get; init; } = [];
 }

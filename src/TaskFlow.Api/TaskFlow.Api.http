@@ -97,3 +97,63 @@ Content-Type: application/json
 ### 17. Задача Алисы (из запроса 9) с токеном Боба -> 404, а не 403
 GET {{api}}/api/tasks/{{created.response.body.$.id}}
 Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+
+### 18. Дашборд Алисы -> 200: Total, ByStatus, ByPriority, Overdue, OverdueTasks
+GET {{api}}/api/dashboard
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 19. Дашборд без токена -> 401
+GET {{api}}/api/dashboard
+
+### 20. Срок задачи вчерашним числом (шаг 10 сценария) -> 204, задача станет просроченной
+PUT {{api}}/api/tasks/{{created.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Overdue from .http", "priority": "High", "dueDate": "{{$datetime iso8601 -1 d}}" }
+
+### 21. Переименование проекта (из запроса 12) -> 204
+PUT {{api}}/api/projects/{{project.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Week 10 demo project", "description": "Renamed from .http" }
+
+### 22. Проект Алисы с токеном Боба -> 404
+PUT {{api}}/api/projects/{{project.response.body.$.id}}
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Not yours" }
+
+### 23. Пустое имя проекта -> 400 с ошибкой поля Name
+POST {{api}}/api/projects
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "" }
+
+### 24. Задача внутри проекта -> 201 (нужна для запроса 25)
+# @name projectTask
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Task inside project", "projectId": {{project.response.body.$.id}} }
+
+### 25. Удаление проекта с задачами -> 409, title "Project has tasks"
+DELETE {{api}}/api/projects/{{project.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 26. Удаление задачи проекта -> 204
+DELETE {{api}}/api/tasks/{{projectTask.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 27. Удаление теперь пустого проекта -> 204
+DELETE {{api}}/api/projects/{{project.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 28. Задача Алисы с токеном Боба: DELETE -> 404 (шаг 17 сценария)
+DELETE {{api}}/api/tasks/{{created.response.body.$.id}}
+Authorization: Bearer {{bob.response.body.$.accessToken}}

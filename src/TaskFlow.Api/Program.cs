@@ -14,6 +14,8 @@ using TaskFlow.Infrastructure.Identity;
 using TaskFlow.Infrastructure.Tasks;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using TaskFlow.Api.Configuration;
+using TaskFlow.Infrastructure.Projects;
+using TaskFlow.Infrastructure.Dashboard;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -82,6 +84,9 @@ builder.Services.AddScoped<IProjectService, ProjectService>();
 
 // Неделя 8: операции с задачами текущего пользователя
 builder.Services.AddScoped<IUserTaskService, UserTaskService>();
+
+builder.Services.AddScoped<IUserProjectService, UserProjectService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 
 builder.Services.AddTransient<TransientOperation>();

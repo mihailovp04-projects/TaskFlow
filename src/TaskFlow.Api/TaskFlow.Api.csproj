@@ -23,4 +23,10 @@
 		<ProjectReference Include="..\TaskFlow.Shared\TaskFlow.Shared.csproj" />
 	</ItemGroup>
 
+	<Target Name="DisableOpenApiXmlCommentGenerator" BeforeTargets="CoreCompile">
+		<ItemGroup>
+			<Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Microsoft.AspNetCore.OpenApi.SourceGenerators'" />
+		</ItemGroup>
+	</Target>	
+
 </Project>

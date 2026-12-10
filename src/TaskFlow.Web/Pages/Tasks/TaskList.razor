@@ -109,7 +109,7 @@
         @if (result is not null)
         {
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted small">@result.TotalCount tasks, page @result.Page of @result.TotalPages</span>
+                                <span class="text-muted small">Showing @FirstShown(result)-@LastShown(result) of @result.TotalCount</span>
                 <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPage" />
             </div>
         }
@@ -369,4 +369,9 @@
         loadCts?.Cancel();
         loadCts?.Dispose();
     }
+        private static int FirstShown(PagedResult<TaskDto> page) =>
+        page.TotalCount == 0 ? 0 : (page.Page - 1) * page.PageSize + 1;
+
+    private static int LastShown(PagedResult<TaskDto> page) =>
+        Math.Min(page.Page * page.PageSize, page.TotalCount);
 }

@@ -40,10 +40,14 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
 
         // Второй SQL: одна страница; последний ключ сортировки уникальный
         var items = await tasks
-            .OrderBy(t => t.Status)
-            .ThenByDescending(t => t.CreatedAt)
-            .ThenByDescending(t => t.Id)
-            .Skip((page - 1) * pageSize)
+    .OrderBy(t => t.DueDate == null)
+    .ThenBy(t => t.DueDate)
+    .ThenByDescending(t => t.Priority == TaskPriority.Critical ? 3
+        : t.Priority == TaskPriority.High ? 2
+        : t.Priority == TaskPriority.Medium ? 1
+        : 0)
+    .ThenBy(t => t.Id)
+    .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
 
@@ -96,6 +100,6 @@ public sealed class UserTaskService(TaskFlowDbContext db, TimeProvider timeProvi
         return true;
     }
 
-    public Task<bool> ProjectExistsAsync(int projectId, CancellationToken ct = default) =>
-        db.Projects.AnyAsync(p => p.Id == projectId, ct);
+    public Task<bool> ProjectExistsAsync(string ownerId, int projectId, CancellationToken ct = default) =>
+    db.Projects.AnyAsync(p => p.Id == projectId && p.OwnerId == ownerId, ct);
 }

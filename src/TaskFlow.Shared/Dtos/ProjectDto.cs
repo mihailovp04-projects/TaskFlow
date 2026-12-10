@@ -7,4 +7,6 @@ public sealed record ProjectDto
     public string? Description { get; init; }
     public DateTime CreatedAt { get; init; }
     public string? Color { get; init; }
+
+    public int TaskCount { get; init; }
 }

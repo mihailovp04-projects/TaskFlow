@@ -130,7 +130,7 @@ public sealed class TasksController(
 
     private async Task ValidateProjectAsync(int? projectId, CancellationToken cancellationToken)
     {
-        if (projectId is { } id && !await tasks.ProjectExistsAsync(id, cancellationToken))
+        if (projectId is { } id && !await tasks.ProjectExistsAsync(User.GetUserId(), id, cancellationToken))
             ModelState.AddModelError(nameof(CreateTaskRequest.ProjectId), $"Project {id} does not exist.");
     }
 

@@ -91,6 +91,36 @@ public sealed class HttpTaskApiClient(HttpClient http) : ITaskApiClient
         return await ReadAsync<ProjectDto>(response, ct);
     }
 
+    public async Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync("api/dashboard", ct);
+        await EnsureSuccessAsync(response, ct);
+        return await ReadAsync<DashboardDto>(response, ct);
+    }
+
+    public async Task<bool> UpdateProjectAsync(int id, UpdateProjectRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"api/projects/{id}", request, JsonOptions, ct);
+        await ThrowIfConflictAsync(response, ct);
+        return await SucceededOrNotFoundAsync(response, ct);
+    }
+
+    public async Task<bool> DeleteProjectAsync(int id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"api/projects/{id}", ct);
+        await ThrowIfConflictAsync(response, ct);
+        return await SucceededOrNotFoundAsync(response, ct);
+    }
+
+    private static async Task ThrowIfConflictAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode != HttpStatusCode.Conflict)
+            return;
+
+        var problem = await ReadProblemAsync(response, ct);
+        throw new InvalidOperationException(problem.Detail ?? problem.Title ?? "Conflict.");
+    }
+
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
         await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct)
         ?? throw new ApiException((int)response.StatusCode, new ApiProblem { Title = "Empty response body." });

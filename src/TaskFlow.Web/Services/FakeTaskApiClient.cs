@@ -137,7 +137,10 @@ public sealed class FakeTaskApiClient : ITaskApiClient
     public async Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(CancellationToken ct = default)
     {
         await Task.Delay(Latency, ct);
-        return _projects.OrderBy(p => p.Name).ToList();
+        return _projects
+            .OrderBy(p => p.Name)
+            .Select(p => p with { TaskCount = _tasks.Count(t => t.ProjectId == p.Id) })
+            .ToList();
     }
 
     public async Task<ProjectDto> CreateProjectAsync(CreateProjectRequest request, CancellationToken ct = default)
@@ -151,6 +154,52 @@ public sealed class FakeTaskApiClient : ITaskApiClient
         }
 
         return AddProject(name, request.Description);
+    }
+
+    public async Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default)
+    {
+        await Task.Delay(Latency, ct);
+
+        var today = DateTime.Today;
+        var overdue = _tasks
+            .Where(t => t.Status != TaskItemStatus.Done && t.DueDate?.Date < today)
+            .OrderBy(t => t.DueDate)
+            .ToList();
+
+        return new DashboardDto
+        {
+            Total = _tasks.Count,
+            ByStatus = Enum.GetValues<TaskItemStatus>().ToDictionary(s => s.ToString(), s => _tasks.Count(t => t.Status == s)),
+            ByPriority = Enum.GetValues<TaskPriority>().ToDictionary(p => p.ToString(), p => _tasks.Count(t => t.Priority == p)),
+            Overdue = overdue.Count,
+            OverdueTasks = overdue.Take(10).ToList()
+        };
+    }
+
+    public async Task<bool> UpdateProjectAsync(int id, UpdateProjectRequest request, CancellationToken ct = default)
+    {
+        await Task.Delay(Latency, ct);
+
+        var index = _projects.FindIndex(p => p.Id == id);
+        if (index < 0)
+            return false;
+
+        var name = request.Name.Trim();
+        if (_projects.Any(p => p.Id != id && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Project '{name}' already exists.");
+
+        _projects[index] = _projects[index] with { Name = name, Description = request.Description, Color = request.Color };
+        return true;
+    }
+
+    public async Task<bool> DeleteProjectAsync(int id, CancellationToken ct = default)
+    {
+        await Task.Delay(Latency, ct);
+
+        if (_tasks.Any(t => t.ProjectId == id))
+            throw new InvalidOperationException($"Project {id} contains tasks and cannot be deleted.");
+
+        return _projects.RemoveAll(p => p.Id == id) > 0;
     }
 
     private void Seed()

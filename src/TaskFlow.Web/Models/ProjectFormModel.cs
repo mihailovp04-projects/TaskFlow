@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using TaskFlow.Domain.Entities;
 using TaskFlow.Shared.Dtos;
 
 namespace TaskFlow.Web.Models;
@@ -6,10 +7,10 @@ namespace TaskFlow.Web.Models;
 public sealed class ProjectFormModel
 {
     [Required(ErrorMessage = "Name is required.")]
-    [StringLength(100, ErrorMessage = "Name must be at most 100 characters.")]
+    [StringLength(Project.NameMaxLength, ErrorMessage = "Name must be at most {1} characters.")]
     public string Name { get; set; } = string.Empty;
 
-    [StringLength(500, ErrorMessage = "Description must be at most 500 characters.")]
+    [StringLength(Project.DescriptionMaxLength, ErrorMessage = "Description must be at most {1} characters.")]
     public string? Description { get; set; }
 
     public CreateProjectRequest ToCreateRequest() => new()

@@ -157,3 +157,47 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 ### 28. Задача Алисы с токеном Боба: DELETE -> 404 (шаг 17 сценария)
 DELETE {{api}}/api/tasks/{{created.response.body.$.id}}
 Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+### 29. Проверка состояния -> 200 Healthy
+GET {{api}}/health
+
+### 30. Список проектов -> 200, у каждого taskCount
+GET {{api}}/api/projects
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 31. Справочник тегов -> 200
+GET {{api}}/api/tags
+
+### 32. Новый тег -> 201 (при повторном запуске 409)
+# @name tag
+POST {{api}}/api/tags
+Content-Type: application/json
+
+{ "name": "http-demo" }
+
+### 33. Пустое имя тега -> 400
+POST {{api}}/api/tags
+Content-Type: application/json
+
+{ "name": "" }
+
+### 34. Назначить задаче тег по id -> 204
+PUT {{api}}/api/tasks/{{created.response.body.$.id}}/tags
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "tagIds": [ {{tag.response.body.$.id}} ] }
+
+### 35. Неизвестный тег -> 400 "Unknown tags"
+PUT {{api}}/api/tasks/{{created.response.body.$.id}}/tags
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "tagIds": [999999] }
+
+### 36. Теги по имени: Urgent при существующем urgent -> 201, tags = ["urgent"]
+POST {{api}}/api/tasks
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Tags by name", "tags": ["Urgent"] }

@@ -15,6 +15,24 @@ TaskFlow - веб-приложение для управления личным�
 - Docker, Docker Compose
 - xUnit, NSubstitute, bUnit, WebApplicationFactory, SQLite in-memory, coverlet + ReportGenerator
 
+## Скриншоты
+
+Дашборд после входа: карточки по статусам и приоритетам, просроченные задачи.
+
+![Дашборд](submissions/week-10/dashboard.png)
+
+Список задач с фильтрами в адресной строке.
+
+![Список задач](submissions/week-08/filters-url.png)
+
+Ошибки валидации в форме задачи.
+
+![Валидация формы](submissions/week-06/task-form-validation.png)
+
+Три сервиса в `docker compose ps` после запуска из чистого клона.
+
+![docker compose ps](submissions/week-09/clean-clone-ps.png)
+
 ## Быстрый старт в Docker
 
 Требования: Docker Desktop.
@@ -74,14 +92,14 @@ reportgenerator -reports:"tests/**/TestResults/**/coverage.cobertura.xml" -targe
 Get-Content coverage-report/Summary.txt -TotalCount 15
 ```
 
-Результат на v1.0: 162 теста, покрытие строк TaskFlow.Domain + TaskFlow.Api 91.4%, ветвей 74.2%.
+Результат на v1.0: 179 тестов, покрытие строк TaskFlow.Domain + TaskFlow.Api 91.5%, ветвей 75%.
 Отчёт открывается в `coverage-report/index.html` (папка в `.gitignore`).
 
 | Проект | Вид тестов | Что проверяет |
 |---|---|---|
 | `tests/TaskFlow.Domain.Tests` | unit (xUnit + NSubstitute) | правила и переходы `TaskItem`, `TaskService`, `TaskTagService`, отчёты, экспорт, уведомления |
-| `tests/TaskFlow.Api.Tests` | интеграционные (WebApplicationFactory + SQLite) | HTTP-контракт, валидация, 401/404/409, владение задачами и проектами, дашборд, пагинация, сортировка |
-| `tests/TaskFlow.Web.Tests` | компонентные (bUnit) | `PriorityBadge`, `TaskForm`, страница `Dashboard` |
+| `tests/TaskFlow.Api.Tests` | интеграционные (WebApplicationFactory + SQLite) | HTTP-контракт, валидация, 401/404/409, владение задачами и проектами, дашборд, пагинация, сортировка, теги |
+| `tests/TaskFlow.Web.Tests` | компонентные (bUnit) | `PriorityBadge`, `TaskForm`, `StatusActions`, страница `Dashboard`, разбор тегов |
 
 Генератор XML-комментариев OpenAPI (`Microsoft.AspNetCore.OpenApi.SourceGenerators`) отключён в `TaskFlow.Api.csproj`:
 XML-комментариев в проекте нет, а сгенерированный им код попадал в сборку и в отчёт покрытия.

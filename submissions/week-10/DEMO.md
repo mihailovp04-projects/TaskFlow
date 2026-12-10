@@ -100,4 +100,4 @@ powershell -ExecutionPolicy Bypass -File scripts\seed-demo.ps1 -Password "Demo20
 
 **Тестирование**
 29. Unit: один класс в изоляции (NSubstitute); интеграционный: весь HTTP-конвейер через `WebApplicationFactory<Program>`, база заменена на SQLite in-memory (удаляются `DbContextOptions` и `IDbContextOptionsConfiguration`).
-30. Покрытие 91.4% строк: доля выполненных строк, а не проверенных сценариев; тест без Assert даёт покрытие без пользы. Тест, которым горжусь: `GetDashboard_OverdueTasks_OldestFirstAndDoneExcluded` (граничные случаи: порядок и исключение Done).
+30. Покрытие 91.5% строк: доля выполненных строк, а не проверенных сценариев; тест без Assert даёт покрытие без пользы. Тест, которым горжусь: `GetDashboard_OverdueTasks_OldestFirstAndDoneExcluded` (граничные случаи: порядок и исключение Done).

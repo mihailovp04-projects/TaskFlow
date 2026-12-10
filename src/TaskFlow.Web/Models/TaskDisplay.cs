@@ -18,4 +18,23 @@ public static class TaskDisplay
         task.Status != TaskItemStatus.Done
         && task.DueDate is not null
         && task.DueDate.Value.Date < today;
+
+    public static IReadOnlyList<StatusAction> AllowedActions(TaskItemStatus status) => status switch
+    {
+        TaskItemStatus.Todo => new[]
+        {
+            new StatusAction("Start", TaskItemStatus.InProgress, "btn-outline-primary"),
+            new StatusAction("Complete", TaskItemStatus.Done, "btn-outline-success")
+        },
+        TaskItemStatus.InProgress => new[]
+        {
+            new StatusAction("Complete", TaskItemStatus.Done, "btn-outline-success")
+        },
+        TaskItemStatus.Done => new[]
+        {
+            new StatusAction("Reopen", TaskItemStatus.Todo, "btn-outline-secondary")
+        },
+        _ => Array.Empty<StatusAction>()
+    };
 }
+public sealed record StatusAction(string Label, TaskItemStatus Target, string CssClass);

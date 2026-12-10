@@ -71,6 +71,7 @@
         }
     </Empty>
     <ChildContent>
+                <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead>
                 <tr>
@@ -85,14 +86,21 @@
             <tbody>
                 @foreach (var task in VisibleTasks)
                 {
-                    <tr @key="task.Id">
+                                        <tr @key="task.Id" class="@(TaskDisplay.IsOverdue(task, DateTime.Today) ? "table-danger" : null)">
                         <td><a href="tasks/@task.Id">@task.Title</a></td>
                         <td>@ProjectName(task.ProjectId)</td>
                         <td><PriorityBadge Priority="task.Priority" /></td>
-                        <td>@(task.DueDate?.ToString("yyyy-MM-dd") ?? "-")</td>
-                        <td>
-                            <StatusSelector Value="task.Status" Disabled="savingIds.Contains(task.Id)"
-                                            ValueChanged="(TaskItemStatus? status) => ChangeStatusAsync(task, status)" />
+                                                <td>
+                            @(task.DueDate?.ToString("yyyy-MM-dd") ?? "-")
+                            @if (TaskDisplay.IsOverdue(task, DateTime.Today))
+                            {
+                                <span class="text-danger fw-semibold text-nowrap"><span aria-hidden="true">⚠</span> Overdue</span>
+                            }
+                        </td>
+                                                <td class="text-nowrap">
+                            <span class="me-1">@TaskDisplay.StatusLabel(task.Status)</span>
+                            <StatusActions Status="task.Status" Disabled="savingIds.Contains(task.Id)"
+                                           OnAction="(TaskItemStatus? status) => ChangeStatusAsync(task, status)" />
                         </td>
                         <td class="text-end text-nowrap">
                             <a class="btn btn-sm btn-outline-secondary" href="tasks/@task.Id/edit">Edit</a>
@@ -105,6 +113,7 @@
                 }
             </tbody>
         </table>
+                </div>
 
         @if (result is not null)
         {

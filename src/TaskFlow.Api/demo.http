@@ -1,0 +1,40 @@
+@api = http://localhost:5080
+@password = Demo2026!
+
+### 1. Вход Анны
+# @name anna
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "anna@test.md", "password": "{{password}}" }
+
+### 2. Одна выполненная задача Анны -> её id нужен ниже
+# @name annaDone
+GET {{api}}/api/tasks?status=Done&pageSize=1
+Authorization: Bearer {{anna.response.body.$.accessToken}}
+
+### 3. "Начать" выполненную задачу (Done -> InProgress) -> 409 ProblemDetails
+PATCH {{api}}/api/tasks/{{annaDone.response.body.$.items[0].id}}/status
+Authorization: Bearer {{anna.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "status": "InProgress" }
+
+### 4. Вход Михая
+# @name mihai
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "mihai@test.md", "password": "{{password}}" }
+
+### 5. Задача Анны с токеном Михая -> 404
+GET {{api}}/api/tasks/{{annaDone.response.body.$.items[0].id}}
+Authorization: Bearer {{mihai.response.body.$.accessToken}}
+
+### 6. Удаление задачи Анны с токеном Михая -> 404, задача осталась
+DELETE {{api}}/api/tasks/{{annaDone.response.body.$.items[0].id}}
+Authorization: Bearer {{mihai.response.body.$.accessToken}}
+
+### 7. Дашборд Михая -> все нули
+GET {{api}}/api/dashboard
+Authorization: Bearer {{mihai.response.body.$.accessToken}}

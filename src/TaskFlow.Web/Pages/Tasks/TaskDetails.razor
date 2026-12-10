@@ -26,7 +26,8 @@ else
                 <dt class="col-sm-3">Status</dt>
                 <dd class="col-sm-9">
                     <div class="status-box">
-                        <StatusSelector @key="_statusVersion" Value="_task.Status" ValueChanged="ChangeStatusAsync" Disabled="_busy" />
+                                                <span class="me-2 fw-semibold">@TaskDisplay.StatusLabel(_task.Status)</span>
+                        <StatusActions Status="_task.Status" Disabled="_busy" OnAction="ChangeStatusAsync" />
                     </div>
                 </dd>
 
@@ -36,9 +37,9 @@ else
                 <dt class="col-sm-3">Due date</dt>
                 <dd class="col-sm-9">
                     @(_task.DueDate?.ToString("yyyy-MM-dd") ?? "-")
-                    @if (TaskDisplay.IsOverdue(_task, DateTime.Today))
+                                        @if (TaskDisplay.IsOverdue(_task, DateTime.Today))
                     {
-                        <span class="text-danger fw-semibold">overdue</span>
+                        <span class="text-danger fw-semibold"><span aria-hidden="true">⚠</span> Overdue</span>
                     }
                 </dd>
 
@@ -79,7 +80,6 @@ else
     private bool _notFound;
     private bool _isLoading;
     private bool _busy;
-    private int _statusVersion;
     private string? _loadError;
     private string? _statusMessage;
     private string? _error;
@@ -152,7 +152,6 @@ else
         catch (ApiException ex) when (ex.StatusCode == 409)
         {
             _statusMessage = ex.Problem.Detail ?? ex.Message;
-            _statusVersion++;
         }
         catch (ApiException ex) when (ex.StatusCode == 401)
         {
@@ -160,7 +159,6 @@ else
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {
             _error = $"The status was not saved: {ex.Message}";
-            _statusVersion++;
         }
         finally
         {

@@ -10,66 +10,76 @@
 <AsyncView IsLoading="_isLoading" ErrorMessage="@_error" IsEmpty="@(_projects is { Count: 0 })"
            HasContent="_projects is not null" OnRetry="LoadAsync" LoadingText="Loading projects...">
     <Empty>
-        <EmptyState>No projects yet.</EmptyState>
+        <EmptyState>No projects yet. Create your first project below.</EmptyState>
     </Empty>
     <ChildContent>
-        <table class="table table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Description</th>
-                    <th class="text-end">Open tasks</th>
-                    <th class="text-end">All tasks</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var project in _projects!)
-                {
-                    var counts = CountsFor(project.Id);
-                    <tr @key="project.Id">
-                        <td><a href="projects/@project.Id">@project.Name</a></td>
-                        <td>@(project.Description ?? "-")</td>
-                        <td class="text-end">@counts.Open</td>
-                        <td class="text-end">@counts.All</td>
-                        <td class="text-end text-nowrap">
-                            <a class="btn btn-sm btn-outline-secondary" href="@($"tasks?projectId={project.Id}")">Tasks</a>
-                            <a class="btn btn-sm btn-outline-primary" href="@($"tasks/new?projectId={project.Id}")">Add task</a>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        @if (_projects is not null)
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th class="text-end">Tasks</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var project in _projects)
+                        {
+                            <tr @key="project.Id">
+                                <td><a href="projects/@project.Id">@project.Name</a></td>
+                                <td>@(project.Description ?? "-")</td>
+                                <td class="text-end">@project.TaskCount</td>
+                                <td class="text-end text-nowrap">
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"tasks?projectId={project.Id}")">Tasks</a>
+                                    <a class="btn btn-sm btn-outline-primary" href="@($"tasks/new?projectId={project.Id}")">Add task</a>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => StartEdit(project)">Edit</button>
+                                    <ConfirmButton ButtonClass="btn-sm btn-outline-danger" ConfirmText="Delete project?"
+                                                   OnConfirmed="() => DeleteAsync(project)">Delete</ConfirmButton>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </ChildContent>
 </AsyncView>
 
-<h2 class="h4 mt-4">New project</h2>
+<h2 class="h4 mt-4">@(_editingId is null ? "New project" : "Edit project")</h2>
 
-<EditForm EditContext="_editContext" OnValidSubmit="CreateAsync">
+<EditForm EditContext="_editContext" OnValidSubmit="SaveAsync">
     <DataAnnotationsValidator />
-    <div class="row g-2 align-items-start">
+    <div class="row g-2 align-items-end">
         <div class="col-md-4">
-            <InputText class="form-control" placeholder="Name" aria-label="Name" @bind-Value="_model.Name" />
+            <label class="form-label" for="project-name">Name</label>
+            <InputText id="project-name" class="form-control" @bind-Value="_model.Name" />
             <ValidationMessage For="() => _model.Name" />
         </div>
-        <div class="col-md-6">
-            <InputText class="form-control" placeholder="Description (optional)" aria-label="Description" @bind-Value="_model.Description" />
+        <div class="col-md-5">
+            <label class="form-label" for="project-description">Description (optional)</label>
+            <InputText id="project-description" class="form-control" @bind-Value="_model.Description" />
             <ValidationMessage For="() => _model.Description" />
         </div>
-        <div class="col-md-2">
-            <button type="submit" class="btn btn-primary w-100" disabled="@_saving">Add</button>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-fill" disabled="@_saving">@(_editingId is null ? "Add" : "Save")</button>
+            @if (_editingId is not null)
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+            }
         </div>
     </div>
 </EditForm>
 
-@if (_createError is not null)
+@if (_formError is not null)
 {
-    <div class="alert alert-danger mt-2">@_createError</div>
+    <div class="alert alert-danger mt-2">@_formError</div>
 }
 
 @code {
     private List<ProjectDto>? _projects;
-    private Dictionary<int, (int Open, int All)> _counts = [];
     private bool _isLoading;
     private string? _error;
 
@@ -77,17 +87,19 @@
     private EditContext _editContext = default!;
     private ValidationMessageStore _serverMessages = default!;
     private bool _saving;
-    private string? _createError;
+    private string? _formError;
+    private int? _editingId;
+    private string? _editingColor;
 
     protected override async Task OnInitializedAsync()
     {
-        ResetForm();
+        ResetForm(new ProjectFormModel());
         await LoadAsync();
     }
 
-    private void ResetForm()
+    private void ResetForm(ProjectFormModel model)
     {
-        _model = new ProjectFormModel();
+        _model = model;
         _editContext = new EditContext(_model);
         var messages = new ValidationMessageStore(_editContext);
         _editContext.OnFieldChanged += (_, e) => messages.Clear(e.FieldIdentifier);
@@ -101,11 +113,7 @@
         _error = null;
         try
         {
-            var projects = (await Api.GetProjectsAsync()).ToList();
-            var counts = await Task.WhenAll(projects.Select(p => LoadCountsAsync(p.Id)));
-
-            _counts = projects.Select(p => p.Id).Zip(counts).ToDictionary(x => x.First, x => x.Second);
-            _projects = projects;
+            _projects = (await Api.GetProjectsAsync()).ToList();
         }
         catch (ApiException ex) when (ex.StatusCode == 401)
         {
@@ -124,26 +132,42 @@
         }
     }
 
-    private async Task<(int Open, int All)> LoadCountsAsync(int projectId)
+    private void StartEdit(ProjectDto project)
     {
-        var all = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, PageSize = 1 });
-        var todo = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, Status = TaskItemStatus.Todo, PageSize = 1 });
-        var inProgress = await Api.GetTasksAsync(new TaskQuery { ProjectId = projectId, Status = TaskItemStatus.InProgress, PageSize = 1 });
-        return (todo.TotalCount + inProgress.TotalCount, all.TotalCount);
+        _editingId = project.Id;
+        _editingColor = project.Color;
+        _formError = null;
+        ResetForm(new ProjectFormModel { Name = project.Name, Description = project.Description });
     }
 
-    private (int Open, int All) CountsFor(int projectId) =>
-        _counts.TryGetValue(projectId, out var counts) ? counts : (0, 0);
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _editingColor = null;
+        ResetForm(new ProjectFormModel());
+    }
 
-    private async Task CreateAsync()
+    private async Task SaveAsync()
     {
         _saving = true;
-        _createError = null;
+        _formError = null;
         try
         {
-            var created = await Api.CreateProjectAsync(_model.ToCreateRequest());
-            ResetForm();
-            await Toasts.ShowAsync($"Project \"{created.Name}\" created.", ToastKind.Success);
+            var name = _model.Name.Trim();
+            if (_editingId is { } id)
+            {
+                if (await Api.UpdateProjectAsync(id, _model.ToUpdateRequest(_editingColor)))
+                    await Toasts.ShowAsync($"Project \"{name}\" saved.", ToastKind.Success);
+                else
+                    _formError = "The project was not found. It may have been deleted.";
+            }
+            else
+            {
+                await Api.CreateProjectAsync(_model.ToCreateRequest());
+                await Toasts.ShowAsync($"Project \"{name}\" created.", ToastKind.Success);
+            }
+
+            CancelEdit();
             await LoadAsync();
         }
         catch (InvalidOperationException ex)
@@ -156,11 +180,36 @@
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {
-            _createError = $"The project was not saved: {ex.Message}";
+            _formError = $"The project was not saved: {ex.Message}";
         }
         finally
         {
             _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(ProjectDto project)
+    {
+        try
+        {
+            if (await Api.DeleteProjectAsync(project.Id))
+                await Toasts.ShowAsync($"Project \"{project.Name}\" deleted.", ToastKind.Success);
+
+            if (_editingId == project.Id)
+                CancelEdit();
+
+            await LoadAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            await Toasts.ShowAsync($"Project \"{project.Name}\" contains tasks and cannot be deleted.", ToastKind.Error);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            await Toasts.ShowAsync($"The project was not deleted: {ex.Message}", ToastKind.Error);
         }
     }
 }

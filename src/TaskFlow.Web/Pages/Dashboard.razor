@@ -1,0 +1,117 @@
+﻿@page "/dashboard"
+@attribute [Authorize]
+@inject ITaskApiClient Api
+
+<PageTitle>Dashboard - TaskFlow</PageTitle>
+
+<h1>Dashboard</h1>
+
+<AsyncView IsLoading="_isLoading" ErrorMessage="@_error" HasContent="_dashboard is not null"
+           OnRetry="LoadAsync" LoadingText="Loading dashboard...">
+    @if (_dashboard is { } d)
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="card h-100 text-center">
+                    <div class="card-body">
+                        <div class="text-muted small">All tasks</div>
+                        <div class="fs-2 fw-bold" data-card="total">@d.Total</div>
+                    </div>
+                </div>
+            </div>
+            @foreach (var status in Enum.GetValues<TaskItemStatus>())
+            {
+                <div class="col-6 col-md-3">
+                    <div class="card h-100 text-center">
+                        <div class="card-body">
+                            <div class="text-muted small">@TaskDisplay.StatusLabel(status)</div>
+                            <div class="fs-2 fw-bold" data-card="@status">@CountOf(d.ByStatus, status.ToString())</div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="row g-3 mb-4">
+            @foreach (var priority in Enum.GetValues<TaskPriority>())
+            {
+                <div class="col-6 col-md">
+                    <div class="card h-100 text-center">
+                        <div class="card-body">
+                            <PriorityBadge Priority="priority" />
+                            <div class="fs-3 fw-bold" data-card="@priority">@CountOf(d.ByPriority, priority.ToString())</div>
+                        </div>
+                    </div>
+                </div>
+            }
+            <div class="col-12 col-md">
+                <div class="card h-100 text-center border-danger">
+                    <div class="card-body">
+                        <div class="text-danger small fw-semibold"><span aria-hidden="true">⚠</span> Overdue</div>
+                        <div class="fs-3 fw-bold text-danger" data-card="overdue">@d.Overdue</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h2 class="h4">Overdue tasks</h2>
+
+        @if (d.OverdueTasks.Count == 0)
+        {
+            <EmptyState>No overdue tasks.</EmptyState>
+        }
+        else
+        {
+            <ul class="list-group">
+                @foreach (var task in d.OverdueTasks)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2" @key="task.Id">
+                        <a href="tasks/@task.Id">@task.Title</a>
+                        <span class="d-flex align-items-center gap-2">
+                            <PriorityBadge Priority="task.Priority" />
+                            <span class="text-danger fw-semibold">
+                                <span aria-hidden="true">⚠</span> Overdue since @task.DueDate?.ToLocalTime().ToString("yyyy-MM-dd")
+                            </span>
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</AsyncView>
+
+@code {
+    private DashboardDto? _dashboard;
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _dashboard = await Api.GetDashboardAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+        }
+        catch (ApiException ex)
+        {
+            _error = $"Could not load the dashboard: {ex.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The API is not reachable. Check that TaskFlow.Api is running on http://localhost:5080.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static int CountOf(IReadOnlyDictionary<string, int> map, string key) =>
+        map.TryGetValue(key, out var count) ? count : 0;
+}

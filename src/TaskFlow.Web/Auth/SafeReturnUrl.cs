@@ -7,13 +7,13 @@ public static class SafeReturnUrl
     {
         if (string.IsNullOrWhiteSpace(returnUrl))
         {
-            return "";
+            return "dashboard";
         }
 
         // "//evil.com", "\evil.com", "https://evil.com", "javascript:..." отбрасываем
         if (returnUrl.StartsWith('/') || returnUrl.StartsWith('\\') || returnUrl.Contains(':'))
         {
-            return "";
+            return "dashboard";
         }
 
         return returnUrl;

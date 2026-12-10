@@ -27,4 +27,10 @@ public interface ITaskApiClient
 
     // InvalidOperationException, если проект с таким именем уже есть (у API это 409)
     Task<ProjectDto> CreateProjectAsync(CreateProjectRequest request, CancellationToken ct = default);
+
+    Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default);
+
+    Task<bool> UpdateProjectAsync(int id, UpdateProjectRequest request, CancellationToken ct = default);
+
+    Task<bool> DeleteProjectAsync(int id, CancellationToken ct = default);
 }

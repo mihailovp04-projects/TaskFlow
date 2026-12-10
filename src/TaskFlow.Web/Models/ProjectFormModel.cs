@@ -17,4 +17,10 @@ public sealed class ProjectFormModel
         Name = Name.Trim(),
         Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim()
     };
+    public UpdateProjectRequest ToUpdateRequest(string? color) => new()
+    {
+        Name = Name.Trim(),
+        Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+        Color = color
+    };
 }
